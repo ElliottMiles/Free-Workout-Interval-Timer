@@ -13,6 +13,7 @@ struct ActiveWorkoutView: View {
     @AppStorage(AppSettingsKeys.keepScreenAwake) private var keepScreenAwake = true
     @AppStorage(AppSettingsKeys.hapticsEnabled) private var hapticsEnabled = true
     @AppStorage(AppSettingsKeys.warmupDuration) private var warmupDuration = AppSettingsDefaults.warmupDuration
+    @AppStorage(AppSettingsKeys.cooldownDuration) private var cooldownDuration = AppSettingsDefaults.cooldownDuration
     @AppStorage(AppSettingsKeys.cueVolume) private var cueVolume = AppSettingsDefaults.cueVolume
 
     @StateObject private var engine = WorkoutTimerEngine()
@@ -56,7 +57,7 @@ struct ActiveWorkoutView: View {
 
             VStack(spacing: 12) {
                 if let segment = engine.currentSegment {
-                    Label(segment.title, systemImage: segment.isWarmup ? "hourglass" : (segment.phase == .work ? "flame.fill" : "wind"))
+                    Label(segment.title, systemImage: segmentIcon(for: segment))
                         .font(.system(size: 34, weight: .bold, design: .rounded))
                         .foregroundStyle(.white)
 
@@ -136,8 +137,14 @@ struct ActiveWorkoutView: View {
         return engine.currentSegment?.phase == .work ? 0 : 1
     }
 
+    private func segmentIcon(for segment: WorkoutSegment) -> String {
+        if segment.isWarmup { return "hourglass" }
+        if segment.isCooldown { return "figure.cooldown" }
+        return segment.phase == .work ? "flame.fill" : "wind"
+    }
+
     private func setUp() {
-        let segments = WorkoutBuilder.segments(for: blueprint, warmupDuration: warmupDuration)
+        let segments = WorkoutBuilder.segments(for: blueprint, warmupDuration: warmupDuration, cooldownDuration: cooldownDuration)
         engine.load(segments)
 
         audio.hapticsEnabled = hapticsEnabled

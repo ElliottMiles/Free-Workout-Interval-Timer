@@ -9,10 +9,12 @@ enum AppSettingsKeys {
     static let keepScreenAwake = "keepScreenAwake"
     static let hapticsEnabled = "hapticsEnabled"
     static let warmupDuration = "warmupDuration"
+    static let cooldownDuration = "cooldownDuration"
     static let cueVolume = "cueVolume"
 }
 
 enum AppSettingsDefaults {
     static let warmupDuration: TimeInterval = 5
+    static let cooldownDuration: TimeInterval = 0
     static let cueVolume: Double = 0.8
 }

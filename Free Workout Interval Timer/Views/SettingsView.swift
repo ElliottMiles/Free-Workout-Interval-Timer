@@ -9,6 +9,7 @@ struct SettingsView: View {
     @AppStorage(AppSettingsKeys.keepScreenAwake) private var keepScreenAwake = true
     @AppStorage(AppSettingsKeys.hapticsEnabled) private var hapticsEnabled = true
     @AppStorage(AppSettingsKeys.warmupDuration) private var warmupDuration = AppSettingsDefaults.warmupDuration
+    @AppStorage(AppSettingsKeys.cooldownDuration) private var cooldownDuration = AppSettingsDefaults.cooldownDuration
     @AppStorage(AppSettingsKeys.cueVolume) private var cueVolume = AppSettingsDefaults.cueVolume
     @Environment(\.dismiss) private var dismiss
 
@@ -40,6 +41,12 @@ struct SettingsView: View {
                     DurationWheelField(title: "Warmup Timer", duration: $warmupDuration, minuteRange: 0...15)
                 } footer: {
                     Text("A \"Get Ready\" countdown before the first set of every workout. Set to 0 to skip it.")
+                }
+
+                Section {
+                    DurationWheelField(title: "Cooldown Timer", duration: $cooldownDuration, minuteRange: 0...15)
+                } footer: {
+                    Text("A rest period played after the last round of every workout. Defaults to off — set to 0 to skip it.")
                 }
             }
             .navigationTitle("Settings")

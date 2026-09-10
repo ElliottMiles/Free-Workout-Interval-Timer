@@ -11,6 +11,7 @@ struct WorkoutSetupView: View {
     @Environment(\.dismiss) private var dismiss
     @Query(sort: \WorkoutPlan.sortOrder) private var allPlans: [WorkoutPlan]
     @AppStorage(AppSettingsKeys.warmupDuration) private var warmupDuration = AppSettingsDefaults.warmupDuration
+    @AppStorage(AppSettingsKeys.cooldownDuration) private var cooldownDuration = AppSettingsDefaults.cooldownDuration
 
     let existingPlan: WorkoutPlan?
 
@@ -70,7 +71,7 @@ struct WorkoutSetupView: View {
             }
 
             Section {
-                LabeledContent("Total workout time", value: draft.totalDuration(warmupDuration: warmupDuration).approximateDurationString)
+                LabeledContent("Total workout time", value: draft.totalDuration(warmupDuration: warmupDuration, cooldownDuration: cooldownDuration).approximateDurationString)
             }
         }
         .scrollDismissesKeyboard(.immediately)

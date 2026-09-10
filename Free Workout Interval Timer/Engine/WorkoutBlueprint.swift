@@ -41,15 +41,18 @@ struct WorkoutSegment: Identifiable, Equatable {
     let isFinalSegment: Bool
     /// True only for the warmup countdown played before the first work set.
     var isWarmup: Bool = false
+    /// True only for the cooldown period played after the last round.
+    var isCooldown: Bool = false
 }
 
 enum WorkoutBuilder {
     /// Expands a blueprint into the ordered sequence of segments a workout
-    /// session will run through, starting with a "Get Ready" warmup countdown
-    /// (skipped if `warmupDuration` is 0) and including the closing
-    /// rest-between-rounds segment (labeled as a cooldown) after the final
-    /// round.
-    static func segments(for blueprint: WorkoutBlueprint, warmupDuration: TimeInterval) -> [WorkoutSegment] {
+    /// session will run through: an optional "Get Ready" warmup countdown
+    /// before the first work set, the rounds themselves (with rest between
+    /// rounds, but never trailing after the last one), and an optional
+    /// cooldown period at the very end. Either is skipped when its duration
+    /// is 0.
+    static func segments(for blueprint: WorkoutBlueprint, warmupDuration: TimeInterval, cooldownDuration: TimeInterval) -> [WorkoutSegment] {
         var result: [WorkoutSegment] = []
         let roundCount = blueprint.roundCount
 
@@ -99,39 +102,55 @@ enum WorkoutBuilder {
                 }
             }
 
-            if blueprint.restBetweenRoundsDuration > 0 {
-                let subtitle = isLastRound ? "Workout complete" : "Next: Round \(roundIndex + 2) of \(roundCount)"
+            if !isLastRound, blueprint.restBetweenRoundsDuration > 0 {
                 result.append(
                     WorkoutSegment(
                         phase: .rest,
-                        title: isLastRound ? "Cooldown" : "Rest",
-                        subtitle: subtitle,
+                        title: "Rest",
+                        subtitle: "Next: Round \(roundIndex + 2) of \(roundCount)",
                         duration: blueprint.restBetweenRoundsDuration,
                         roundIndex: roundIndex,
-                        isFinalSegment: isLastRound
+                        isFinalSegment: false
                     )
                 )
             }
         }
 
+        if cooldownDuration > 0 {
+            result.append(
+                WorkoutSegment(
+                    phase: .rest,
+                    title: "Cooldown",
+                    subtitle: "Workout complete",
+                    duration: cooldownDuration,
+                    roundIndex: roundCount - 1,
+                    isFinalSegment: false,
+                    isCooldown: true
+                )
+            )
+        }
+
         // Mark whichever segment is actually last, in case there's no
-        // trailing rest-between-rounds segment (duration == 0).
+        // trailing cooldown segment (duration == 0).
         if let lastIndex = result.indices.last, !result[lastIndex].isFinalSegment {
-            let last = result[lastIndex]
-            result[lastIndex] = WorkoutSegment(
+            var last = result[lastIndex]
+            last = WorkoutSegment(
                 phase: last.phase,
                 title: last.title,
                 subtitle: last.subtitle,
                 duration: last.duration,
                 roundIndex: last.roundIndex,
-                isFinalSegment: true
+                isFinalSegment: true,
+                isWarmup: last.isWarmup,
+                isCooldown: last.isCooldown
             )
+            result[lastIndex] = last
         }
 
         return result
     }
 
-    static func totalDuration(for blueprint: WorkoutBlueprint, warmupDuration: TimeInterval) -> TimeInterval {
-        segments(for: blueprint, warmupDuration: warmupDuration).reduce(0) { $0 + $1.duration }
+    static func totalDuration(for blueprint: WorkoutBlueprint, warmupDuration: TimeInterval, cooldownDuration: TimeInterval) -> TimeInterval {
+        segments(for: blueprint, warmupDuration: warmupDuration, cooldownDuration: cooldownDuration).reduce(0) { $0 + $1.duration }
     }
 }
