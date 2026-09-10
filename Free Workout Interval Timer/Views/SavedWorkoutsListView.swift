@@ -103,12 +103,13 @@ private struct WorkoutRow: View {
     let plan: WorkoutPlan
     let onDuplicate: () -> Void
     @Environment(\.modelContext) private var modelContext
+    @AppStorage(AppSettingsKeys.warmupDuration) private var warmupDuration = AppSettingsDefaults.warmupDuration
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(plan.name)
                 .font(.headline)
-            Text("\(plan.roundCount) rounds · \(plan.setCount) sets · \(plan.totalDuration.approximateDurationString)")
+            Text("\(plan.roundCount) rounds · \(plan.setCount) sets · \(plan.totalDuration(warmupDuration: warmupDuration).approximateDurationString)")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }

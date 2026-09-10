@@ -39,15 +39,33 @@ struct WorkoutSegment: Identifiable, Equatable {
     let duration: TimeInterval
     let roundIndex: Int
     let isFinalSegment: Bool
+    /// True only for the warmup countdown played before the first work set.
+    var isWarmup: Bool = false
 }
 
 enum WorkoutBuilder {
     /// Expands a blueprint into the ordered sequence of segments a workout
-    /// session will run through, including the closing rest-between-rounds
-    /// segment (labeled as a cooldown) after the final round.
-    static func segments(for blueprint: WorkoutBlueprint) -> [WorkoutSegment] {
+    /// session will run through, starting with a "Get Ready" warmup countdown
+    /// (skipped if `warmupDuration` is 0) and including the closing
+    /// rest-between-rounds segment (labeled as a cooldown) after the final
+    /// round.
+    static func segments(for blueprint: WorkoutBlueprint, warmupDuration: TimeInterval) -> [WorkoutSegment] {
         var result: [WorkoutSegment] = []
         let roundCount = blueprint.roundCount
+
+        if warmupDuration > 0, let firstExercise = blueprint.rounds.first?.first {
+            result.append(
+                WorkoutSegment(
+                    phase: .rest,
+                    title: "Get Ready",
+                    subtitle: "First: \(firstExercise)",
+                    duration: warmupDuration,
+                    roundIndex: 0,
+                    isFinalSegment: false,
+                    isWarmup: true
+                )
+            )
+        }
 
         for (roundIndex, setNames) in blueprint.rounds.enumerated() {
             let setCount = setNames.count
@@ -113,7 +131,7 @@ enum WorkoutBuilder {
         return result
     }
 
-    static func totalDuration(for blueprint: WorkoutBlueprint) -> TimeInterval {
-        segments(for: blueprint).reduce(0) { $0 + $1.duration }
+    static func totalDuration(for blueprint: WorkoutBlueprint, warmupDuration: TimeInterval) -> TimeInterval {
+        segments(for: blueprint, warmupDuration: warmupDuration).reduce(0) { $0 + $1.duration }
     }
 }

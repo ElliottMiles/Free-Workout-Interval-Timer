@@ -62,8 +62,8 @@ struct WorkoutDraft: Equatable {
         )
     }
 
-    var totalDuration: TimeInterval {
-        WorkoutBuilder.totalDuration(for: blueprint)
+    func totalDuration(warmupDuration: TimeInterval) -> TimeInterval {
+        WorkoutBuilder.totalDuration(for: blueprint, warmupDuration: warmupDuration)
     }
 }
 

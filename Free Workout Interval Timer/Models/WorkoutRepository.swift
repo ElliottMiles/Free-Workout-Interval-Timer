@@ -79,8 +79,8 @@ extension WorkoutPlan {
         )
     }
 
-    var totalDuration: TimeInterval {
-        WorkoutBuilder.totalDuration(for: blueprint)
+    func totalDuration(warmupDuration: TimeInterval) -> TimeInterval {
+        WorkoutBuilder.totalDuration(for: blueprint, warmupDuration: warmupDuration)
     }
 
     var roundCount: Int { rounds.count }

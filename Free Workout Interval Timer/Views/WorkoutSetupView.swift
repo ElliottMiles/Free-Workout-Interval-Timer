@@ -10,6 +10,7 @@ struct WorkoutSetupView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @Query(sort: \WorkoutPlan.sortOrder) private var allPlans: [WorkoutPlan]
+    @AppStorage(AppSettingsKeys.warmupDuration) private var warmupDuration = AppSettingsDefaults.warmupDuration
 
     let existingPlan: WorkoutPlan?
 
@@ -53,7 +54,7 @@ struct WorkoutSetupView: View {
             }
 
             Section {
-                LabeledContent("Total workout time", value: draft.totalDuration.approximateDurationString)
+                LabeledContent("Total workout time", value: draft.totalDuration(warmupDuration: warmupDuration).approximateDurationString)
             }
         }
         .navigationTitle(existingPlan == nil ? "New Workout" : "Edit Workout")

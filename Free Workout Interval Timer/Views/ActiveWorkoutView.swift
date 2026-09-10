@@ -12,6 +12,7 @@ struct ActiveWorkoutView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(AppSettingsKeys.keepScreenAwake) private var keepScreenAwake = true
     @AppStorage(AppSettingsKeys.hapticsEnabled) private var hapticsEnabled = true
+    @AppStorage(AppSettingsKeys.warmupDuration) private var warmupDuration = AppSettingsDefaults.warmupDuration
 
     @StateObject private var engine = WorkoutTimerEngine()
     @State private var audio = WorkoutAudioController()
@@ -61,7 +62,7 @@ struct ActiveWorkoutView: View {
 
             VStack(spacing: 12) {
                 if let segment = engine.currentSegment {
-                    Label(segment.title, systemImage: segment.phase == .work ? "flame.fill" : "wind")
+                    Label(segment.title, systemImage: segment.isWarmup ? "hourglass" : (segment.phase == .work ? "flame.fill" : "wind"))
                         .font(.system(size: 34, weight: .bold, design: .rounded))
                         .foregroundStyle(.white)
 
@@ -142,7 +143,7 @@ struct ActiveWorkoutView: View {
     }
 
     private func setUp() {
-        let segments = WorkoutBuilder.segments(for: blueprint)
+        let segments = WorkoutBuilder.segments(for: blueprint, warmupDuration: warmupDuration)
         engine.load(segments)
 
         audio.hapticsEnabled = hapticsEnabled
@@ -151,9 +152,14 @@ struct ActiveWorkoutView: View {
         engine.onLeadUpBeep = { [audio] in
             audio.playLeadUpBeep()
         }
-        engine.onSegmentTransition = { [audio] _, to in
+        engine.onSegmentTransition = { [audio] from, to in
             if let to {
-                audio.playTransition(into: to.phase)
+                // Only sound a transition tone between two segments — the
+                // very first segment (from == nil) is the workout starting,
+                // not a transition, so it stays silent apart from lead-up beeps.
+                if from != nil {
+                    audio.playTransition(into: to.phase)
+                }
             } else {
                 audio.playCompletion()
             }
