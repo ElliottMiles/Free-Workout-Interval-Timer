@@ -16,6 +16,7 @@ struct WorkoutSetupView: View {
     @State private var draft: WorkoutDraft
     @State private var startingBlueprint: WorkoutBlueprint?
 
+    @MainActor
     init(existingPlan: WorkoutPlan?) {
         self.existingPlan = existingPlan
         _draft = State(initialValue: existingPlan.map(WorkoutDraft.init(plan:)) ?? WorkoutDraft())
