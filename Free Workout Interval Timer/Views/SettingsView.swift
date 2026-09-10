@@ -9,6 +9,7 @@ struct SettingsView: View {
     @AppStorage(AppSettingsKeys.keepScreenAwake) private var keepScreenAwake = true
     @AppStorage(AppSettingsKeys.hapticsEnabled) private var hapticsEnabled = true
     @AppStorage(AppSettingsKeys.warmupDuration) private var warmupDuration = AppSettingsDefaults.warmupDuration
+    @AppStorage(AppSettingsKeys.cueVolume) private var cueVolume = AppSettingsDefaults.cueVolume
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -19,6 +20,20 @@ struct SettingsView: View {
                     Toggle("Haptic feedback", isOn: $hapticsEnabled)
                 } footer: {
                     Text("Cue sounds keep playing even if your screen locks or the app is in the background. Turning off \"keep screen awake\" just lets the screen dim/lock normally during a workout.")
+                }
+
+                Section {
+                    HStack(spacing: 12) {
+                        Image(systemName: "speaker.fill")
+                            .foregroundStyle(.secondary)
+                        Slider(value: $cueVolume, in: 0...1)
+                        Image(systemName: "speaker.wave.3.fill")
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Cue Volume")
+                } footer: {
+                    Text("Cue sounds play alongside any music or other audio you already have playing, instead of interrupting it. Turn this up if cues get lost under loud music.")
                 }
 
                 Section {

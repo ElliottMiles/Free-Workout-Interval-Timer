@@ -13,6 +13,7 @@ struct ActiveWorkoutView: View {
     @AppStorage(AppSettingsKeys.keepScreenAwake) private var keepScreenAwake = true
     @AppStorage(AppSettingsKeys.hapticsEnabled) private var hapticsEnabled = true
     @AppStorage(AppSettingsKeys.warmupDuration) private var warmupDuration = AppSettingsDefaults.warmupDuration
+    @AppStorage(AppSettingsKeys.cueVolume) private var cueVolume = AppSettingsDefaults.cueVolume
 
     @StateObject private var engine = WorkoutTimerEngine()
     @State private var audio = WorkoutAudioController()
@@ -147,6 +148,7 @@ struct ActiveWorkoutView: View {
         engine.load(segments)
 
         audio.hapticsEnabled = hapticsEnabled
+        audio.volume = Float(cueVolume)
         audio.prepareSession()
 
         engine.onLeadUpBeep = { [audio] in
