@@ -16,6 +16,7 @@ struct WorkoutSetupView: View {
 
     @State private var draft: WorkoutDraft
     @State private var startingBlueprint: WorkoutBlueprint?
+    @FocusState private var isTextFieldFocused: Bool
 
     @MainActor
     init(existingPlan: WorkoutPlan?) {
@@ -27,25 +28,40 @@ struct WorkoutSetupView: View {
         Form {
             Section("Workout Name") {
                 TextField("e.g. Leg Day", text: $draft.name)
+                    .focused($isTextFieldFocused)
             }
 
             Section("Structure") {
                 Stepper("Rounds: \(draft.numberOfRounds)", value: $draft.numberOfRounds, in: WorkoutDraft.roundsRange)
+                    .onChange(of: draft.numberOfRounds) {
+                        isTextFieldFocused = false
+                    }
                 Stepper("Sets per Round: \(draft.numberOfSets)", value: $draft.numberOfSets, in: WorkoutDraft.setsRange)
                     .onChange(of: draft.numberOfSets) {
                         draft.syncExerciseNamesCount()
+                        isTextFieldFocused = false
                     }
             }
 
             Section("Timing") {
                 DurationWheelField(title: "Work Time", duration: $draft.workDuration)
+                    .onChange(of: draft.workDuration) {
+                        isTextFieldFocused = false
+                    }
                 DurationWheelField(title: "Rest Between Sets", duration: $draft.restBetweenSets, minuteRange: 0...5)
+                    .onChange(of: draft.restBetweenSets) {
+                        isTextFieldFocused = false
+                    }
                 DurationWheelField(title: "Rest Between Rounds", duration: $draft.restBetweenRounds, minuteRange: 0...10)
+                    .onChange(of: draft.restBetweenRounds) {
+                        isTextFieldFocused = false
+                    }
             }
 
             Section {
                 ForEach(draft.exerciseNames.indices, id: \.self) { index in
                     TextField("Set \(index + 1)", text: $draft.exerciseNames[index])
+                        .focused($isTextFieldFocused)
                 }
             } header: {
                 Text("Exercises")
@@ -57,6 +73,7 @@ struct WorkoutSetupView: View {
                 LabeledContent("Total workout time", value: draft.totalDuration(warmupDuration: warmupDuration).approximateDurationString)
             }
         }
+        .scrollDismissesKeyboard(.immediately)
         .navigationTitle(existingPlan == nil ? "New Workout" : "Edit Workout")
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) {

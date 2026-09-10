@@ -17,7 +17,6 @@ struct ActiveWorkoutView: View {
 
     @StateObject private var engine = WorkoutTimerEngine()
     @State private var audio = WorkoutAudioController()
-    @State private var showExitConfirmation = false
 
     var body: some View {
         ZStack {
@@ -37,19 +36,13 @@ struct ActiveWorkoutView: View {
         .onDisappear {
             tearDown()
         }
-        .confirmationDialog("End this workout?", isPresented: $showExitConfirmation, titleVisibility: .visible) {
-            Button("End Workout", role: .destructive) {
-                dismiss()
-            }
-            Button("Cancel", role: .cancel) {}
-        }
     }
 
     private var runningContent: some View {
         VStack(spacing: 24) {
             HStack {
                 Button {
-                    showExitConfirmation = true
+                    dismiss()
                 } label: {
                     Image(systemName: "xmark")
                         .font(.title2.weight(.semibold))
