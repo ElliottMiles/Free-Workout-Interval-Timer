@@ -1,0 +1,110 @@
+//
+//  WorkoutSetupView.swift
+//  Free Workout Interval Timer
+//
+
+import SwiftUI
+import SwiftData
+
+struct WorkoutSetupView: View {
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
+    @Query(sort: \WorkoutPlan.sortOrder) private var allPlans: [WorkoutPlan]
+
+    let existingPlan: WorkoutPlan?
+
+    @State private var draft: WorkoutDraft
+    @State private var startingBlueprint: WorkoutBlueprint?
+
+    init(existingPlan: WorkoutPlan?) {
+        self.existingPlan = existingPlan
+        _draft = State(initialValue: existingPlan.map(WorkoutDraft.init(plan:)) ?? WorkoutDraft())
+    }
+
+    var body: some View {
+        Form {
+            Section("Workout Name") {
+                TextField("e.g. Leg Day", text: $draft.name)
+            }
+
+            Section("Structure") {
+                Stepper("Rounds: \(draft.numberOfRounds)", value: $draft.numberOfRounds, in: WorkoutDraft.roundsRange)
+                Stepper("Sets per Round: \(draft.numberOfSets)", value: $draft.numberOfSets, in: WorkoutDraft.setsRange)
+                    .onChange(of: draft.numberOfSets) {
+                        draft.syncExerciseNamesCount()
+                    }
+            }
+
+            Section("Timing") {
+                DurationWheelField(title: "Work Time", duration: $draft.workDuration)
+                DurationWheelField(title: "Rest Between Sets", duration: $draft.restBetweenSets, minuteRange: 0...5)
+                DurationWheelField(title: "Rest Between Rounds", duration: $draft.restBetweenRounds, minuteRange: 0...10)
+            }
+
+            Section {
+                ForEach(draft.exerciseNames.indices, id: \.self) { index in
+                    TextField("Set \(index + 1)", text: $draft.exerciseNames[index])
+                }
+            } header: {
+                Text("Exercises")
+            } footer: {
+                Text("Same circuit repeats every round. Leave a field blank to just show \"Set 1\", \"Set 2\", etc.")
+            }
+
+            Section {
+                LabeledContent("Total workout time", value: draft.totalDuration.approximateDurationString)
+            }
+        }
+        .navigationTitle(existingPlan == nil ? "New Workout" : "Edit Workout")
+        .navigationBarTitleDisplayMode(.inline)
+        .safeAreaInset(edge: .bottom) {
+            bottomBar
+        }
+        .fullScreenCover(item: $startingBlueprint) { blueprint in
+            ActiveWorkoutView(blueprint: blueprint)
+        }
+    }
+
+    private var bottomBar: some View {
+        HStack(spacing: 12) {
+            Button {
+                save()
+            } label: {
+                Text("Save")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .disabled(!draft.isValidForSave)
+
+            Button {
+                startingBlueprint = draft.blueprint
+            } label: {
+                Text("Start Workout")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .disabled(!draft.isValidForStart)
+        }
+        .padding()
+        .background(.bar)
+    }
+
+    private func save() {
+        if let existingPlan {
+            WorkoutRepository.update(existingPlan, with: draft, in: modelContext)
+        } else {
+            let sortOrder = (allPlans.map(\.sortOrder).max() ?? -1) + 1
+            WorkoutRepository.createPlan(from: draft, sortOrder: sortOrder, in: modelContext)
+        }
+        dismiss()
+    }
+}
+
+#Preview {
+    NavigationStack {
+        WorkoutSetupView(existingPlan: nil)
+    }
+    .modelContainer(for: WorkoutPlan.self, inMemory: true)
+}

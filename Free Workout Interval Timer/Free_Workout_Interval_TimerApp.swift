@@ -12,7 +12,9 @@ import SwiftData
 struct Free_Workout_Interval_TimerApp: App {
     var sharedModelContainer: ModelContainer = {
         let schema = Schema([
-            Item.self,
+            WorkoutPlan.self,
+            WorkoutRound.self,
+            WorkoutSet.self,
         ])
         let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
 
@@ -25,7 +27,7 @@ struct Free_Workout_Interval_TimerApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            SavedWorkoutsListView()
         }
         .modelContainer(sharedModelContainer)
     }
