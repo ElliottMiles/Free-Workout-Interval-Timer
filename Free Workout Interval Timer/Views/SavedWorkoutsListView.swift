@@ -15,34 +15,26 @@ struct SavedWorkoutsListView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    Button {
-                        showingNewWorkout = true
-                    } label: {
-                        Label("New Workout", systemImage: "plus.circle.fill")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity, minHeight: 36)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .listRowInsets(EdgeInsets())
-                    .padding(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-                }
+            VStack(spacing: 0) {
+                newWorkoutButton
 
-                if !plans.isEmpty {
-                    Section {
-                        ForEach(plans) { plan in
-                            NavigationLink(value: plan) {
-                                WorkoutRow(plan: plan) {
-                                    WorkoutRepository.duplicate(plan, sortOrder: nextSortOrder(), in: modelContext)
+                List {
+                    if !plans.isEmpty {
+                        Section {
+                            ForEach(plans) { plan in
+                                NavigationLink(value: plan) {
+                                    WorkoutRow(plan: plan) {
+                                        WorkoutRepository.duplicate(plan, sortOrder: nextSortOrder(), in: modelContext)
+                                    }
                                 }
                             }
+                            .onDelete(perform: deletePlans)
+                            .onMove(perform: movePlans)
                         }
-                        .onDelete(perform: deletePlans)
-                        .onMove(perform: movePlans)
                     }
                 }
             }
+            .background(Color(.systemGroupedBackground))
             .navigationTitle("Workouts")
             .navigationDestination(for: WorkoutPlan.self) { plan in
                 WorkoutSetupView(existingPlan: plan)
@@ -86,6 +78,24 @@ struct SavedWorkoutsListView: View {
 
     private func nextSortOrder() -> Int {
         (plans.map(\.sortOrder).max() ?? -1) + 1
+    }
+
+    private var newWorkoutButton: some View {
+        Button {
+            showingNewWorkout = true
+        } label: {
+            Text("New Workout")
+                .font(.headline)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .foregroundStyle(.white)
+                .background(Color.accentColor)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal)
+        .padding(.top, 12)
+        .padding(.bottom, 16)
     }
 }
 
