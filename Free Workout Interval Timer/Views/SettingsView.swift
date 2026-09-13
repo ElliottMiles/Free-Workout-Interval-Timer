@@ -42,8 +42,6 @@ struct SettingsView: View {
                         .foregroundStyle(AppTheme.textPrimary)
                         .themedCard()
 
-                        footer("Cue sounds keep playing even if your screen locks or the app is in the background. Turning off \u{201c}keep screen awake\u{201d} just lets the screen dim/lock normally during a workout.")
-
                         sectionLabel("Cue Volume")
                             .padding(.top, 8)
                         HStack(spacing: 14) {
@@ -55,8 +53,6 @@ struct SettingsView: View {
                                 .foregroundStyle(AppTheme.textSecondary)
                         }
                         .themedCard()
-
-                        footer("Cue sounds play alongside any music or other audio you already have playing, instead of interrupting it. Turn this up if cues get lost under loud music.")
 
                         sectionLabel("Warmup & Cooldown")
                             .padding(.top, 8)
@@ -70,8 +66,6 @@ struct SettingsView: View {
                             }
                         }
                         .themedCard()
-
-                        footer("A \u{201c}Get Ready\u{201d} countdown before the first set, and a rest period after the last round. Set either to 0 to skip it.")
 
                         sectionLabel("Voice Announcements")
                             .padding(.top, 8)
@@ -99,8 +93,6 @@ struct SettingsView: View {
                         .font(.system(.body, design: .rounded).weight(.semibold))
                         .foregroundStyle(AppTheme.textPrimary)
                         .themedCard()
-
-                        footer("Speaks each segment's name as it starts \u{2014} the exercise name you entered, or \u{201c}Rest,\u{201d} \u{201c}Get Ready,\u{201d} and \u{201c}Cooldown\u{201d} for the rest of the timeline. For a more natural-sounding voice, download an Enhanced or Premium voice in Settings \u{2192} Accessibility \u{2192} Spoken Content \u{2192} Voices, then pick it here by name \u{2014} \u{201c}Default\u{201d} can't follow a voice you've set at the system level, since iOS doesn't share that choice with apps.")
                     }
                     .padding()
                 }
@@ -140,14 +132,6 @@ struct SettingsView: View {
             .font(.system(.caption, design: .rounded).weight(.bold))
             .tracking(1)
             .foregroundStyle(AppTheme.textSecondary)
-            .padding(.horizontal, 4)
-    }
-
-    private func footer(_ text: String) -> some View {
-        Text(text)
-            .font(.footnote)
-            .foregroundStyle(AppTheme.textSecondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 4)
     }
 }

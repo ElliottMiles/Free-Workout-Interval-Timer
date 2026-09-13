@@ -107,10 +107,12 @@ struct WorkoutSetupView: View {
                             isTextFieldFocused = false
                             activeSheet = .restBetweenSets
                         }
-                        Rectangle().fill(AppTheme.divider).frame(height: 1)
-                        DurationRow(label: "Rest Between Rounds", duration: draft.restBetweenRounds) {
-                            isTextFieldFocused = false
-                            activeSheet = .restBetweenRounds
+                        if draft.numberOfRounds > 1 {
+                            Rectangle().fill(AppTheme.divider).frame(height: 1)
+                            DurationRow(label: "Rest Between Rounds", duration: draft.restBetweenRounds) {
+                                isTextFieldFocused = false
+                                activeSheet = .restBetweenRounds
+                            }
                         }
                     }
                     .themedCard()
@@ -133,7 +135,7 @@ struct WorkoutSetupView: View {
                         }
                     }
                     .themedCard()
-                    Text("Same circuit repeats every round. Leave a field blank to just show \"Set 1\", \"Set 2\", etc.")
+                    Text("Edit the name of each set here.")
                         .font(.footnote)
                         .foregroundStyle(AppTheme.textSecondary)
                         .padding(.horizontal, 4)
