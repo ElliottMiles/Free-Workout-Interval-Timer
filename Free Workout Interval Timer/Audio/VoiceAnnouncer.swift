@@ -49,23 +49,15 @@ final class VoiceAnnouncer {
     ]
 
     /// English voices actually installed on this device (novelty ones
-    /// excluded), preferring the highest-quality variant of each name — a
-    /// user who has downloaded the Enhanced or Premium version of a voice in
-    /// Settings -> Accessibility -> Spoken Content -> Voices gets that one
-    /// automatically. Favorites sort first, then everything else by name.
+    /// excluded). A separately downloaded Enhanced/Premium variant (e.g.
+    /// "Daniel (Premium)") gets its own distinct name from the system, so it
+    /// simply appears as its own row alongside the standard one. Favorites
+    /// sort first, then everything else by name.
     static func availableVoices() -> [AVSpeechSynthesisVoice] {
         let candidates = AVSpeechSynthesisVoice.speechVoices()
             .filter { $0.language.hasPrefix("en") && !blockedVoiceNames.contains($0.name) }
 
-        var bestByName: [String: AVSpeechSynthesisVoice] = [:]
-        for voice in candidates {
-            if let existing = bestByName[voice.name], existing.quality.rank >= voice.quality.rank {
-                continue
-            }
-            bestByName[voice.name] = voice
-        }
-
-        return bestByName.values.sorted { a, b in
+        return candidates.sorted { a, b in
             let aIndex = favoriteOrder.firstIndex(of: a.name)
             let bIndex = favoriteOrder.firstIndex(of: b.name)
             switch (aIndex, bIndex) {
@@ -74,17 +66,6 @@ final class VoiceAnnouncer {
             case (nil, .some): return false
             case (nil, nil): return a.name < b.name
             }
-        }
-    }
-}
-
-private extension AVSpeechSynthesisVoiceQuality {
-    /// Higher is better; lets us pick the best installed variant of a voice.
-    var rank: Int {
-        switch self {
-        case .premium: return 2
-        case .enhanced: return 1
-        default: return 0
         }
     }
 }
