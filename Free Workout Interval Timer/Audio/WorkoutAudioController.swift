@@ -110,7 +110,17 @@ final class WorkoutAudioController {
 
     func playCompletion() {
         play(completionBuffer)
-        if hapticsEnabled { heavyImpact.impactOccurred() }
+        guard hapticsEnabled else { return }
+
+        // Three quick taps instead of one, to feel distinct from the
+        // single-tap transition haptic.
+        heavyImpact.impactOccurred()
+        Task { @MainActor [heavyImpact] in
+            try? await Task.sleep(nanoseconds: 140_000_000)
+            heavyImpact.impactOccurred()
+            try? await Task.sleep(nanoseconds: 140_000_000)
+            heavyImpact.impactOccurred()
+        }
     }
 
     private func startEngineIfNeeded() {

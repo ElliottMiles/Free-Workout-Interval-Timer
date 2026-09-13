@@ -42,6 +42,8 @@ struct ActiveWorkoutView: View {
 
             if engine.runState == .finished {
                 completionContent
+                ConfettiView()
+                    .ignoresSafeArea()
             } else {
                 runningContent
             }
