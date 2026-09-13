@@ -23,6 +23,16 @@ struct ActiveWorkoutView: View {
     @State private var audio = WorkoutAudioController()
     @State private var voiceAnnouncer = VoiceAnnouncer()
     @State private var glowPulse = false
+    @State private var completionMessage = ActiveWorkoutView.completionMessages[0]
+
+    private static let completionMessages = [
+        "Great work today.",
+        "Keep it up.",
+        "How about another round?",
+        "Nothing beats that post-workout feeling.",
+        "See you tomorrow?",
+        "Your body will thank you later.",
+    ]
 
     var body: some View {
         ZStack {
@@ -170,7 +180,7 @@ struct ActiveWorkoutView: View {
                     .font(.system(.title2, design: .rounded).weight(.black))
                     .tracking(1)
                     .foregroundStyle(AppTheme.textPrimary)
-                Text("Nice work.")
+                Text(completionMessage)
                     .font(.system(.subheadline, design: .rounded).weight(.semibold))
                     .foregroundStyle(AppTheme.textSecondary)
             }
@@ -178,8 +188,8 @@ struct ActiveWorkoutView: View {
             Button("Done") {
                 dismiss()
             }
-            .buttonStyle(OutlinedButtonStyle(isFullWidth: false))
-            .padding(.horizontal, 40)
+            .buttonStyle(GlowButtonStyle(isFullWidth: false, gradient: AppTheme.voltGradient))
+            .shadow(color: AppTheme.volt.opacity(0.4), radius: 14, y: 6)
             .padding(.top, 8)
         }
         .padding()
@@ -215,6 +225,7 @@ struct ActiveWorkoutView: View {
                 }
                 voiceAnnouncer.announce(to.title)
             } else {
+                completionMessage = ActiveWorkoutView.completionMessages.randomElement() ?? completionMessage
                 audio.playCompletion()
             }
         }

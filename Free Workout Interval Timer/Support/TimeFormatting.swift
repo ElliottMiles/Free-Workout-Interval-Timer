@@ -29,4 +29,20 @@ extension TimeInterval {
             return "\(seconds)s"
         }
     }
+
+    /// Formats a duration to the second: "1h 12m 30s" / "12m 30s" / "45s".
+    var exactDurationString: String {
+        let total = Int(rounded())
+        let hours = total / 3600
+        let minutes = (total % 3600) / 60
+        let seconds = total % 60
+
+        if hours > 0 {
+            return "\(hours)h \(minutes)m \(seconds)s"
+        } else if minutes > 0 {
+            return "\(minutes)m \(seconds)s"
+        } else {
+            return "\(seconds)s"
+        }
+    }
 }

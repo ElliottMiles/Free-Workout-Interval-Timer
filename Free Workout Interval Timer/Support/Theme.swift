@@ -141,17 +141,20 @@ struct ValueChip: View {
     }
 }
 
-/// The app's primary call-to-action button style: a flare/amber gradient fill.
+/// The app's primary call-to-action button style: a gradient fill (flare/amber
+/// by default; pass `gradient` for a different one, e.g. the volt/teal pair).
 struct GlowButtonStyle: ButtonStyle {
     var isFullWidth: Bool = true
+    var gradient: LinearGradient = AppTheme.flareGradient
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(.body, design: .rounded).weight(.bold))
             .foregroundStyle(AppTheme.background)
             .frame(maxWidth: isFullWidth ? .infinity : nil)
+            .padding(.horizontal, 28)
             .padding(.vertical, 14)
-            .background(AppTheme.flareGradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(gradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .opacity(configuration.isPressed ? 0.85 : 1)
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
     }

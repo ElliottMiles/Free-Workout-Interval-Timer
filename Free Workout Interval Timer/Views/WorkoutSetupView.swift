@@ -26,7 +26,16 @@ struct WorkoutSetupView: View {
     @State private var draft: WorkoutDraft
     @State private var startingBlueprint: WorkoutBlueprint?
     @State private var activeSheet: TimingSheet?
+    @State private var isBreakdownExpanded = false
     @FocusState private var isTextFieldFocused: Bool
+
+    private var workoutSegments: [WorkoutSegment] {
+        WorkoutBuilder.segments(for: draft.blueprint, warmupDuration: warmupDuration, cooldownDuration: cooldownDuration)
+    }
+
+    private var totalWorkoutDuration: TimeInterval {
+        draft.totalDuration(warmupDuration: warmupDuration, cooldownDuration: cooldownDuration)
+    }
 
     @MainActor
     init(existingPlan: WorkoutPlan?) {
@@ -129,13 +138,35 @@ struct WorkoutSetupView: View {
                         .foregroundStyle(AppTheme.textSecondary)
                         .padding(.horizontal, 4)
 
-                    HStack {
-                        Text("Total workout time")
-                            .font(.system(.body, design: .rounded).weight(.semibold))
-                            .foregroundStyle(AppTheme.textPrimary)
-                        Spacer()
-                        ValueChip(text: draft.totalDuration(warmupDuration: warmupDuration, cooldownDuration: cooldownDuration).approximateDurationString)
+                    DisclosureGroup(isExpanded: $isBreakdownExpanded) {
+                        VStack(spacing: 10) {
+                            ForEach(Array(workoutSegments.enumerated()), id: \.offset) { _, segment in
+                                HStack(spacing: 10) {
+                                    Circle()
+                                        .fill(segment.phase == .work ? AppTheme.flare : AppTheme.volt)
+                                        .frame(width: 8, height: 8)
+                                    Text(segment.title)
+                                        .font(.system(.subheadline, design: .rounded).weight(.medium))
+                                        .foregroundStyle(AppTheme.textPrimary)
+                                    Spacer()
+                                    Text(segment.duration.minutesSecondsString)
+                                        .font(.subheadline)
+                                        .monospacedDigit()
+                                        .foregroundStyle(AppTheme.textSecondary)
+                                }
+                            }
+                        }
+                        .padding(.top, 12)
+                    } label: {
+                        HStack {
+                            Text("Total Workout Time")
+                                .font(.system(.body, design: .rounded).weight(.semibold))
+                                .foregroundStyle(AppTheme.textPrimary)
+                            Spacer()
+                            ValueChip(text: totalWorkoutDuration.exactDurationString)
+                        }
                     }
+                    .tint(AppTheme.textPrimary)
                     .themedCard()
                     .padding(.top, 8)
                 }
