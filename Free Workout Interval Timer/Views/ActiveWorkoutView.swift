@@ -40,7 +40,7 @@ struct ActiveWorkoutView: View {
     }
 
     private var runningContent: some View {
-        VStack(spacing: 24) {
+        VStack(spacing: 16) {
             HStack {
                 Button {
                     dismiss()
@@ -53,25 +53,22 @@ struct ActiveWorkoutView: View {
                 Spacer()
             }
 
-            Spacer()
-
-            VStack(spacing: 12) {
-                if let segment = engine.currentSegment {
+            if let segment = engine.currentSegment {
+                VStack(spacing: 4) {
                     Label(segment.title, systemImage: segmentIcon(for: segment))
-                        .font(.system(size: 34, weight: .bold, design: .rounded))
+                        .font(.system(size: 26, weight: .bold, design: .rounded))
                         .foregroundStyle(.white)
 
                     Text(segment.subtitle)
                         .font(.headline)
                         .foregroundStyle(.white.opacity(0.8))
                 }
-
-                Text(engine.remainingInSegment.minutesSecondsString)
-                    .font(.system(size: 88, weight: .heavy, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(.white)
-                    .padding(.top, 8)
             }
+
+            Spacer()
+
+            timerRing
+                .frame(width: 260, height: 260)
 
             Spacer()
 
@@ -94,6 +91,31 @@ struct ActiveWorkoutView: View {
             .padding(.bottom, 24)
         }
         .padding()
+    }
+
+    private var timerRing: some View {
+        ZStack {
+            Circle()
+                .stroke(Color.white.opacity(0.25), lineWidth: 14)
+
+            Circle()
+                .trim(from: 0, to: ringProgress)
+                .stroke(Color.white, style: StrokeStyle(lineWidth: 14, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .animation(.linear(duration: 0.1), value: ringProgress)
+
+            Text(engine.remainingInSegment.minutesSecondsString)
+                .font(.system(size: 64, weight: .heavy, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(.white)
+        }
+    }
+
+    /// Fraction of the current segment's time still remaining — 1 at the
+    /// start of a segment, draining to 0 as it ends.
+    private var ringProgress: CGFloat {
+        guard let segment = engine.currentSegment, segment.duration > 0 else { return 0 }
+        return CGFloat(max(0, min(1, engine.remainingInSegment / segment.duration)))
     }
 
     private var completionContent: some View {
