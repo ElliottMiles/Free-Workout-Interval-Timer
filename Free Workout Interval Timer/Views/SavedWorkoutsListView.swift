@@ -15,28 +15,32 @@ struct SavedWorkoutsListView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                newWorkoutButton
+            List {
+                Section {
+                    newWorkoutButton
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                }
 
-                List {
-                    if !plans.isEmpty {
-                        Section {
-                            ForEach(plans) { plan in
-                                NavigationLink(value: plan) {
-                                    WorkoutRow(plan: plan) {
-                                        WorkoutRepository.duplicate(plan, sortOrder: nextSortOrder(), in: modelContext)
-                                    }
+                if !plans.isEmpty {
+                    Section {
+                        ForEach(plans) { plan in
+                            NavigationLink(value: plan) {
+                                WorkoutRow(plan: plan) {
+                                    WorkoutRepository.duplicate(plan, sortOrder: nextSortOrder(), in: modelContext)
                                 }
-                                .listRowBackground(AppTheme.surface)
                             }
-                            .onDelete(perform: deletePlans)
-                            .onMove(perform: movePlans)
+                            .listRowBackground(AppTheme.surface)
                         }
+                        .onDelete(perform: deletePlans)
+                        .onMove(perform: movePlans)
                     }
                 }
-                .scrollContentBackground(.hidden)
-                .listRowSeparatorTint(AppTheme.divider)
             }
+            .scrollContentBackground(.hidden)
+            .listSectionSpacing(.compact)
+            .listRowSeparatorTint(AppTheme.divider)
             .background(AppTheme.background.ignoresSafeArea())
             .navigationTitle("Workouts")
             .navigationDestination(for: WorkoutPlan.self) { plan in
@@ -100,7 +104,7 @@ struct SavedWorkoutsListView: View {
         .buttonStyle(.plain)
         .padding(.horizontal)
         .padding(.top, 12)
-        .padding(.bottom, 16)
+        .padding(.bottom, 6)
     }
 }
 
