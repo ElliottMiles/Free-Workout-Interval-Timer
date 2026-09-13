@@ -33,15 +33,18 @@ struct WorkoutSetupView: View {
             }
 
             Section("Structure") {
-                Stepper("Rounds: \(draft.numberOfRounds)", value: $draft.numberOfRounds, in: WorkoutDraft.roundsRange)
-                    .onChange(of: draft.numberOfRounds) {
-                        isTextFieldFocused = false
-                    }
-                Stepper("Sets per Round: \(draft.numberOfSets)", value: $draft.numberOfSets, in: WorkoutDraft.setsRange)
+                Stepper("Exercises: \(draft.numberOfSets)", value: $draft.numberOfSets, in: WorkoutDraft.setsRange)
                     .onChange(of: draft.numberOfSets) {
                         draft.syncExerciseNamesCount()
                         isTextFieldFocused = false
                     }
+                Stepper("Rounds: \(draft.numberOfRounds)", value: $draft.numberOfRounds, in: WorkoutDraft.roundsRange)
+                    .onChange(of: draft.numberOfRounds) {
+                        isTextFieldFocused = false
+                    }
+                Text("\(draft.numberOfSets * draft.numberOfRounds) total exercises")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             Section("Timing") {
