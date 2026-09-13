@@ -11,10 +11,14 @@ enum AppSettingsKeys {
     static let warmupDuration = "warmupDuration"
     static let cooldownDuration = "cooldownDuration"
     static let cueVolume = "cueVolume"
+    static let voiceAnnouncementsEnabled = "voiceAnnouncementsEnabled"
+    static let voiceIdentifier = "voiceIdentifier"
 }
 
 enum AppSettingsDefaults {
     static let warmupDuration: TimeInterval = 5
     static let cooldownDuration: TimeInterval = 0
     static let cueVolume: Double = 0.8
+    static let voiceAnnouncementsEnabled: Bool = false
+    static let voiceIdentifier: String = ""
 }

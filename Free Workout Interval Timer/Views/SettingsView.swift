@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import AVFoundation
 
 private enum SettingsSheet: Identifiable, Hashable {
     case warmup
@@ -18,8 +19,11 @@ struct SettingsView: View {
     @AppStorage(AppSettingsKeys.warmupDuration) private var warmupDuration = AppSettingsDefaults.warmupDuration
     @AppStorage(AppSettingsKeys.cooldownDuration) private var cooldownDuration = AppSettingsDefaults.cooldownDuration
     @AppStorage(AppSettingsKeys.cueVolume) private var cueVolume = AppSettingsDefaults.cueVolume
+    @AppStorage(AppSettingsKeys.voiceAnnouncementsEnabled) private var voiceAnnouncementsEnabled = AppSettingsDefaults.voiceAnnouncementsEnabled
+    @AppStorage(AppSettingsKeys.voiceIdentifier) private var voiceIdentifier = AppSettingsDefaults.voiceIdentifier
     @Environment(\.dismiss) private var dismiss
     @State private var activeSheet: SettingsSheet?
+    @State private var showingVoicePicker = false
 
     var body: some View {
         NavigationStack {
@@ -68,6 +72,35 @@ struct SettingsView: View {
                         .themedCard()
 
                         footer("A \u{201c}Get Ready\u{201d} countdown before the first set, and a rest period after the last round. Set either to 0 to skip it.")
+
+                        sectionLabel("Voice Announcements")
+                            .padding(.top, 8)
+                        VStack(spacing: 14) {
+                            Toggle("Announce Segments", isOn: $voiceAnnouncementsEnabled)
+                            if voiceAnnouncementsEnabled {
+                                Rectangle().fill(AppTheme.divider).frame(height: 1)
+                                Button {
+                                    showingVoicePicker = true
+                                } label: {
+                                    HStack {
+                                        Text("Voice")
+                                        Spacer()
+                                        Text(currentVoiceName)
+                                            .foregroundStyle(AppTheme.textSecondary)
+                                        Image(systemName: "chevron.right")
+                                            .font(.caption.weight(.bold))
+                                            .foregroundStyle(AppTheme.textFaint)
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .tint(AppTheme.flare)
+                        .font(.system(.body, design: .rounded).weight(.semibold))
+                        .foregroundStyle(AppTheme.textPrimary)
+                        .themedCard()
+
+                        footer("Speaks each segment's name as it starts \u{2014} the exercise name you entered, or \u{201c}Rest,\u{201d} \u{201c}Get Ready,\u{201d} and \u{201c}Cooldown\u{201d} for the rest of the timeline. For a more natural-sounding voice, download an Enhanced or Premium voice in Settings \u{2192} Accessibility \u{2192} Spoken Content \u{2192} Voices, then pick it here by name \u{2014} \u{201c}Default\u{201d} can't follow a voice you've set at the system level, since iOS doesn't share that choice with apps.")
                     }
                     .padding()
                 }
@@ -89,7 +122,17 @@ struct SettingsView: View {
                     DurationPickerSheet(title: "Cooldown Timer", duration: $cooldownDuration, minuteRange: 0...15)
                 }
             }
+            .navigationDestination(isPresented: $showingVoicePicker) {
+                VoicePickerView(selectedIdentifier: $voiceIdentifier)
+            }
         }
+    }
+
+    private var currentVoiceName: String {
+        if !voiceIdentifier.isEmpty, let voice = AVSpeechSynthesisVoice(identifier: voiceIdentifier) {
+            return voice.name
+        }
+        return "Default"
     }
 
     private func sectionLabel(_ text: String) -> some View {

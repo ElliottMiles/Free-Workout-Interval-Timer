@@ -16,9 +16,12 @@ struct ActiveWorkoutView: View {
     @AppStorage(AppSettingsKeys.warmupDuration) private var warmupDuration = AppSettingsDefaults.warmupDuration
     @AppStorage(AppSettingsKeys.cooldownDuration) private var cooldownDuration = AppSettingsDefaults.cooldownDuration
     @AppStorage(AppSettingsKeys.cueVolume) private var cueVolume = AppSettingsDefaults.cueVolume
+    @AppStorage(AppSettingsKeys.voiceAnnouncementsEnabled) private var voiceAnnouncementsEnabled = AppSettingsDefaults.voiceAnnouncementsEnabled
+    @AppStorage(AppSettingsKeys.voiceIdentifier) private var voiceIdentifier = AppSettingsDefaults.voiceIdentifier
 
     @StateObject private var engine = WorkoutTimerEngine()
     @State private var audio = WorkoutAudioController()
+    @State private var voiceAnnouncer = VoiceAnnouncer()
     @State private var glowPulse = false
 
     var body: some View {
@@ -196,10 +199,13 @@ struct ActiveWorkoutView: View {
         audio.volume = Float(cueVolume)
         audio.prepareSession()
 
+        voiceAnnouncer.isEnabled = voiceAnnouncementsEnabled
+        voiceAnnouncer.voiceIdentifier = voiceIdentifier
+
         engine.onLeadUpBeep = { [audio] in
             audio.playLeadUpBeep()
         }
-        engine.onSegmentTransition = { [audio] from, to in
+        engine.onSegmentTransition = { [audio, voiceAnnouncer] from, to in
             if let to {
                 // Only sound a transition tone between two segments — the
                 // very first segment (from == nil) is the workout starting,
@@ -207,6 +213,7 @@ struct ActiveWorkoutView: View {
                 if from != nil {
                     audio.playTransition(into: to.phase)
                 }
+                voiceAnnouncer.announce(to.title)
             } else {
                 audio.playCompletion()
             }
@@ -222,6 +229,7 @@ struct ActiveWorkoutView: View {
     private func tearDown() {
         engine.stop()
         audio.endSession()
+        voiceAnnouncer.stop()
         UIApplication.shared.isIdleTimerDisabled = false
     }
 
