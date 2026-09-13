@@ -28,6 +28,7 @@ struct Free_Workout_Interval_TimerApp: App {
     var body: some Scene {
         WindowGroup {
             SavedWorkoutsListView()
+                .preferredColorScheme(.dark)
         }
         .modelContainer(sharedModelContainer)
     }

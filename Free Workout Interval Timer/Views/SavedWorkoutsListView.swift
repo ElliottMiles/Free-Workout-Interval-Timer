@@ -27,14 +27,17 @@ struct SavedWorkoutsListView: View {
                                         WorkoutRepository.duplicate(plan, sortOrder: nextSortOrder(), in: modelContext)
                                     }
                                 }
+                                .listRowBackground(AppTheme.surface)
                             }
                             .onDelete(perform: deletePlans)
                             .onMove(perform: movePlans)
                         }
                     }
                 }
+                .scrollContentBackground(.hidden)
+                .listRowSeparatorTint(AppTheme.divider)
             }
-            .background(Color(.systemGroupedBackground))
+            .background(AppTheme.background.ignoresSafeArea())
             .navigationTitle("Workouts")
             .navigationDestination(for: WorkoutPlan.self) { plan in
                 WorkoutSetupView(existingPlan: plan)
@@ -47,12 +50,14 @@ struct SavedWorkoutsListView: View {
                     Button {
                         showingSettings = true
                     } label: {
-                        Image(systemName: "gearshape")
+                        Image(systemName: "gearshape.fill")
+                            .foregroundStyle(AppTheme.textPrimary)
                     }
                 }
                 if !plans.isEmpty {
                     ToolbarItem(placement: .navigationBarTrailing) {
                         EditButton()
+                            .tint(AppTheme.flare)
                     }
                 }
             }
@@ -85,12 +90,12 @@ struct SavedWorkoutsListView: View {
             showingNewWorkout = true
         } label: {
             Text("New Workout")
-                .font(.headline)
+                .font(.system(.body, design: .rounded).weight(.bold))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
-                .foregroundStyle(.white)
-                .background(Color.accentColor)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .foregroundStyle(AppTheme.background)
+                .background(AppTheme.flareGradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .shadow(color: AppTheme.flare.opacity(0.4), radius: 14, y: 6)
         }
         .buttonStyle(.plain)
         .padding(.horizontal)
@@ -109,10 +114,11 @@ private struct WorkoutRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(plan.name)
-                .font(.headline)
+                .font(.system(.headline, design: .rounded).weight(.bold))
+                .foregroundStyle(AppTheme.textPrimary)
             Text("\(plan.roundCount) rounds · \(plan.setCount) sets · \(plan.totalDuration(warmupDuration: warmupDuration, cooldownDuration: cooldownDuration).approximateDurationString)")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AppTheme.textSecondary)
         }
         .padding(.vertical, 2)
         .swipeActions(edge: .trailing) {
@@ -126,7 +132,7 @@ private struct WorkoutRow: View {
             Button(action: onDuplicate) {
                 Label("Duplicate", systemImage: "plus.square.on.square")
             }
-            .tint(.blue)
+            .tint(AppTheme.voltDeep)
         }
     }
 }
@@ -134,4 +140,5 @@ private struct WorkoutRow: View {
 #Preview {
     SavedWorkoutsListView()
         .modelContainer(for: WorkoutPlan.self, inMemory: true)
+        .preferredColorScheme(.dark)
 }

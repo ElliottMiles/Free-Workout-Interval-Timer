@@ -10,6 +10,7 @@ struct ActiveWorkoutView: View {
     let blueprint: WorkoutBlueprint
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(AppSettingsKeys.keepScreenAwake) private var keepScreenAwake = true
     @AppStorage(AppSettingsKeys.hapticsEnabled) private var hapticsEnabled = true
     @AppStorage(AppSettingsKeys.warmupDuration) private var warmupDuration = AppSettingsDefaults.warmupDuration
@@ -18,10 +19,13 @@ struct ActiveWorkoutView: View {
 
     @StateObject private var engine = WorkoutTimerEngine()
     @State private var audio = WorkoutAudioController()
+    @State private var glowPulse = false
 
     var body: some View {
         ZStack {
-            backgroundColor.ignoresSafeArea()
+            Rectangle()
+                .fill(mood.background)
+                .ignoresSafeArea()
 
             if engine.runState == .finished {
                 completionContent
@@ -29,7 +33,7 @@ struct ActiveWorkoutView: View {
                 runningContent
             }
         }
-        .animation(.easeInOut(duration: 0.4), value: backgroundColorKey)
+        .animation(.easeInOut(duration: 0.5), value: mood)
         .statusBarHidden()
         .task {
             setUp()
@@ -39,6 +43,11 @@ struct ActiveWorkoutView: View {
         }
     }
 
+    private var mood: WorkoutMood {
+        if engine.runState == .finished { return .celebration }
+        return engine.currentSegment?.phase == .work ? .work : .rest
+    }
+
     private var runningContent: some View {
         VStack(spacing: 16) {
             HStack {
@@ -46,22 +55,29 @@ struct ActiveWorkoutView: View {
                     dismiss()
                 } label: {
                     Image(systemName: "xmark")
-                        .font(.title2.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 44, height: 44)
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(AppTheme.textPrimary)
+                        .frame(width: 40, height: 40)
+                        .background(Color.white.opacity(0.08), in: Circle())
                 }
                 Spacer()
             }
 
             if let segment = engine.currentSegment {
-                VStack(spacing: 4) {
-                    Label(segment.title, systemImage: segmentIcon(for: segment))
-                        .font(.system(size: 26, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
+                VStack(spacing: 6) {
+                    Label {
+                        Text(segment.title.uppercased())
+                            .font(.system(.title3, design: .rounded).weight(.black))
+                            .tracking(0.4)
+                    } icon: {
+                        Image(systemName: segmentIcon(for: segment))
+                    }
+                    .foregroundStyle(AppTheme.textPrimary)
 
-                    Text(segment.subtitle)
-                        .font(.headline)
-                        .foregroundStyle(.white.opacity(0.8))
+                    Text(segment.subtitle.uppercased())
+                        .font(.system(.caption, design: .rounded).weight(.bold))
+                        .tracking(1.2)
+                        .foregroundStyle(AppTheme.textSecondary)
                 }
             }
 
@@ -72,20 +88,27 @@ struct ActiveWorkoutView: View {
 
             Spacer()
 
-            VStack(spacing: 20) {
-                ProgressView(value: engine.progress)
-                    .tint(.white)
-                    .padding(.horizontal, 32)
+            VStack(spacing: 22) {
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.12))
+                        Capsule()
+                            .fill(mood.ringGradient)
+                            .frame(width: geo.size.width * max(0, min(1, engine.progress)))
+                    }
+                }
+                .frame(height: 5)
+                .padding(.horizontal, 40)
 
                 Button {
                     togglePause()
                 } label: {
                     Image(systemName: engine.runState == .paused ? "play.fill" : "pause.fill")
-                        .font(.system(size: 30))
-                        .foregroundStyle(backgroundColor)
-                        .frame(width: 84, height: 84)
-                        .background(.white)
-                        .clipShape(Circle())
+                        .font(.system(size: 26, weight: .bold))
+                        .foregroundStyle(AppTheme.background)
+                        .frame(width: 76, height: 76)
+                        .background(AppTheme.textPrimary, in: Circle())
+                        .shadow(color: mood.glowColor.opacity(0.55), radius: 16)
                 }
             }
             .padding(.bottom, 24)
@@ -96,19 +119,21 @@ struct ActiveWorkoutView: View {
     private var timerRing: some View {
         ZStack {
             Circle()
-                .stroke(Color.white.opacity(0.25), lineWidth: 14)
+                .stroke(Color.white.opacity(0.14), lineWidth: 14)
 
             Circle()
                 .trim(from: 0, to: ringProgress)
-                .stroke(Color.white, style: StrokeStyle(lineWidth: 14, lineCap: .round))
+                .stroke(mood.ringGradient, style: StrokeStyle(lineWidth: 14, lineCap: .round))
                 .rotationEffect(.degrees(-90))
+                .shadow(color: mood.glowColor.opacity(glowPulse ? 0.85 : 0.45), radius: glowPulse ? 20 : 9)
                 .animation(.linear(duration: 0.1), value: ringProgress)
 
             Text(engine.remainingInSegment.minutesSecondsString)
-                .font(.system(size: 64, weight: .heavy, design: .rounded))
+                .font(.system(size: 64, weight: .black, design: .rounded))
                 .monospacedDigit()
-                .foregroundStyle(.white)
+                .foregroundStyle(AppTheme.textPrimary)
         }
+        .onAppear { startGlowPulse() }
     }
 
     /// Fraction of the current segment's time still remaining — 1 at the
@@ -118,45 +143,43 @@ struct ActiveWorkoutView: View {
         return CGFloat(max(0, min(1, engine.remainingInSegment / segment.duration)))
     }
 
-    private var completionContent: some View {
-        VStack(spacing: 20) {
-            Image(systemName: "checkmark.seal.fill")
-                .font(.system(size: 72))
-                .foregroundStyle(.white)
+    private func startGlowPulse() {
+        guard !reduceMotion else { return }
+        withAnimation(.easeInOut(duration: 1.4).repeatForever(autoreverses: true)) {
+            glowPulse = true
+        }
+    }
 
-            Text("Workout Complete")
-                .font(.largeTitle.bold())
-                .foregroundStyle(.white)
+    private var completionContent: some View {
+        VStack(spacing: 22) {
+            ZStack {
+                Circle()
+                    .fill(AppTheme.flareGradient)
+                    .frame(width: 96, height: 96)
+                    .shadow(color: AppTheme.flare.opacity(0.55), radius: 22)
+                Image(systemName: "checkmark")
+                    .font(.system(size: 38, weight: .black))
+                    .foregroundStyle(AppTheme.background)
+            }
+
+            VStack(spacing: 6) {
+                Text("WORKOUT COMPLETE")
+                    .font(.system(.title2, design: .rounded).weight(.black))
+                    .tracking(1)
+                    .foregroundStyle(AppTheme.textPrimary)
+                Text("Nice work.")
+                    .font(.system(.subheadline, design: .rounded).weight(.semibold))
+                    .foregroundStyle(AppTheme.textSecondary)
+            }
 
             Button("Done") {
                 dismiss()
             }
-            .buttonStyle(.borderedProminent)
-            .tint(.white)
-            .foregroundStyle(backgroundColor)
-            .controlSize(.large)
-            .padding(.top, 12)
+            .buttonStyle(OutlinedButtonStyle(isFullWidth: false))
+            .padding(.horizontal, 40)
+            .padding(.top, 8)
         }
         .padding()
-    }
-
-    private var backgroundColor: Color {
-        if engine.runState == .finished {
-            return Color(red: 0.16, green: 0.58, blue: 0.42)
-        }
-        switch engine.currentSegment?.phase {
-        case .work:
-            return Color(red: 0.92, green: 0.33, blue: 0.18)
-        case .rest, .none:
-            return Color(red: 0.13, green: 0.46, blue: 0.58)
-        }
-    }
-
-    /// A cheap Equatable proxy for `backgroundColor`, so `.animation(value:)`
-    /// only re-triggers when the phase actually changes.
-    private var backgroundColorKey: Int {
-        if engine.runState == .finished { return 2 }
-        return engine.currentSegment?.phase == .work ? 0 : 1
     }
 
     private func segmentIcon(for segment: WorkoutSegment) -> String {

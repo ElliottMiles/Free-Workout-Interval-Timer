@@ -6,6 +6,14 @@
 import SwiftUI
 import SwiftData
 
+private enum TimingSheet: Identifiable, Hashable {
+    case workTime
+    case restBetweenSets
+    case restBetweenRounds
+
+    var id: Self { self }
+}
+
 struct WorkoutSetupView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
@@ -17,6 +25,7 @@ struct WorkoutSetupView: View {
 
     @State private var draft: WorkoutDraft
     @State private var startingBlueprint: WorkoutBlueprint?
+    @State private var activeSheet: TimingSheet?
     @FocusState private var isTextFieldFocused: Bool
 
     @MainActor
@@ -26,58 +35,115 @@ struct WorkoutSetupView: View {
     }
 
     var body: some View {
-        Form {
-            Section("Workout Name") {
-                TextField("e.g. Leg Day", text: $draft.name)
-                    .focused($isTextFieldFocused)
-            }
+        ZStack {
+            AppTheme.background.ignoresSafeArea()
 
-            Section("Structure") {
-                Stepper("Exercises: \(draft.numberOfSets)", value: $draft.numberOfSets, in: WorkoutDraft.setsRange)
-                    .onChange(of: draft.numberOfSets) {
-                        draft.syncExerciseNamesCount()
-                        isTextFieldFocused = false
-                    }
-                Stepper("Rounds: \(draft.numberOfRounds)", value: $draft.numberOfRounds, in: WorkoutDraft.roundsRange)
-                    .onChange(of: draft.numberOfRounds) {
-                        isTextFieldFocused = false
-                    }
-                Text("\(draft.numberOfSets * draft.numberOfRounds) total exercises")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Section("Timing") {
-                DurationWheelField(title: "Work Time", duration: $draft.workDuration)
-                    .onChange(of: draft.workDuration) {
-                        isTextFieldFocused = false
-                    }
-                DurationWheelField(title: "Rest Between Sets", duration: $draft.restBetweenSets, minuteRange: 0...5)
-                    .onChange(of: draft.restBetweenSets) {
-                        isTextFieldFocused = false
-                    }
-                DurationWheelField(title: "Rest Between Rounds", duration: $draft.restBetweenRounds, minuteRange: 0...10)
-                    .onChange(of: draft.restBetweenRounds) {
-                        isTextFieldFocused = false
-                    }
-            }
-
-            Section {
-                ForEach(draft.exerciseNames.indices, id: \.self) { index in
-                    TextField("Set \(index + 1)", text: $draft.exerciseNames[index])
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    sectionLabel("Workout Name")
+                    TextField("", text: $draft.name, prompt: Text("e.g. Leg Day").foregroundStyle(AppTheme.textFaint))
                         .focused($isTextFieldFocused)
-                }
-            } header: {
-                Text("Exercises")
-            } footer: {
-                Text("Same circuit repeats every round. Leave a field blank to just show \"Set 1\", \"Set 2\", etc.")
-            }
+                        .font(.system(.body, design: .rounded).weight(.semibold))
+                        .foregroundStyle(AppTheme.textPrimary)
+                        .tint(AppTheme.flare)
+                        .themedCard()
 
-            Section {
-                LabeledContent("Total workout time", value: draft.totalDuration(warmupDuration: warmupDuration, cooldownDuration: cooldownDuration).approximateDurationString)
+                    sectionLabel("Structure").padding(.top, 8)
+                    VStack(spacing: 14) {
+                        Stepper(value: $draft.numberOfSets, in: WorkoutDraft.setsRange) {
+                            HStack {
+                                Text("Exercises")
+                                    .font(.system(.body, design: .rounded).weight(.semibold))
+                                    .foregroundStyle(AppTheme.textPrimary)
+                                Spacer()
+                                ValueChip(text: "\(draft.numberOfSets)")
+                            }
+                        }
+                        .onChange(of: draft.numberOfSets) {
+                            draft.syncExerciseNamesCount()
+                            isTextFieldFocused = false
+                        }
+
+                        Rectangle().fill(AppTheme.divider).frame(height: 1)
+
+                        Stepper(value: $draft.numberOfRounds, in: WorkoutDraft.roundsRange) {
+                            HStack {
+                                Text("Rounds")
+                                    .font(.system(.body, design: .rounded).weight(.semibold))
+                                    .foregroundStyle(AppTheme.textPrimary)
+                                Spacer()
+                                ValueChip(text: "\(draft.numberOfRounds)")
+                            }
+                        }
+                        .onChange(of: draft.numberOfRounds) {
+                            isTextFieldFocused = false
+                        }
+                    }
+                    .tint(AppTheme.flare)
+                    .themedCard()
+
+                    Text("\(draft.numberOfSets * draft.numberOfRounds) total exercises")
+                        .font(.footnote)
+                        .foregroundStyle(AppTheme.textSecondary)
+                        .padding(.horizontal, 4)
+
+                    sectionLabel("Timing").padding(.top, 8)
+                    VStack(spacing: 14) {
+                        DurationRow(label: "Work Time", duration: draft.workDuration) {
+                            isTextFieldFocused = false
+                            activeSheet = .workTime
+                        }
+                        Rectangle().fill(AppTheme.divider).frame(height: 1)
+                        DurationRow(label: "Rest Between Sets", duration: draft.restBetweenSets) {
+                            isTextFieldFocused = false
+                            activeSheet = .restBetweenSets
+                        }
+                        Rectangle().fill(AppTheme.divider).frame(height: 1)
+                        DurationRow(label: "Rest Between Rounds", duration: draft.restBetweenRounds) {
+                            isTextFieldFocused = false
+                            activeSheet = .restBetweenRounds
+                        }
+                    }
+                    .themedCard()
+
+                    sectionLabel("Exercises").padding(.top, 8)
+                    VStack(spacing: 14) {
+                        ForEach(draft.exerciseNames.indices, id: \.self) { index in
+                            if index > 0 {
+                                Rectangle().fill(AppTheme.divider).frame(height: 1)
+                            }
+                            TextField(
+                                "",
+                                text: $draft.exerciseNames[index],
+                                prompt: Text("Set \(index + 1)").foregroundStyle(AppTheme.textFaint)
+                            )
+                            .focused($isTextFieldFocused)
+                            .font(.system(.body, design: .rounded).weight(.semibold))
+                            .foregroundStyle(AppTheme.textPrimary)
+                            .tint(AppTheme.flare)
+                        }
+                    }
+                    .themedCard()
+                    Text("Same circuit repeats every round. Leave a field blank to just show \"Set 1\", \"Set 2\", etc.")
+                        .font(.footnote)
+                        .foregroundStyle(AppTheme.textSecondary)
+                        .padding(.horizontal, 4)
+
+                    HStack {
+                        Text("Total workout time")
+                            .font(.system(.body, design: .rounded).weight(.semibold))
+                            .foregroundStyle(AppTheme.textPrimary)
+                        Spacer()
+                        ValueChip(text: draft.totalDuration(warmupDuration: warmupDuration, cooldownDuration: cooldownDuration).approximateDurationString)
+                    }
+                    .themedCard()
+                    .padding(.top, 8)
+                }
+                .padding()
+                .padding(.bottom, 90)
             }
+            .scrollDismissesKeyboard(.immediately)
         }
-        .scrollDismissesKeyboard(.immediately)
         .navigationTitle(existingPlan == nil ? "New Workout" : "Edit Workout")
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) {
@@ -86,32 +152,44 @@ struct WorkoutSetupView: View {
         .fullScreenCover(item: $startingBlueprint) { blueprint in
             ActiveWorkoutView(blueprint: blueprint)
         }
+        .sheet(item: $activeSheet) { sheet in
+            switch sheet {
+            case .workTime:
+                DurationPickerSheet(title: "Work Time", duration: $draft.workDuration)
+            case .restBetweenSets:
+                DurationPickerSheet(title: "Rest Between Sets", duration: $draft.restBetweenSets, minuteRange: 0...5)
+            case .restBetweenRounds:
+                DurationPickerSheet(title: "Rest Between Rounds", duration: $draft.restBetweenRounds, minuteRange: 0...10)
+            }
+        }
+    }
+
+    private func sectionLabel(_ text: String) -> some View {
+        Text(text.uppercased())
+            .font(.system(.caption, design: .rounded).weight(.bold))
+            .tracking(1)
+            .foregroundStyle(AppTheme.textSecondary)
+            .padding(.horizontal, 4)
     }
 
     private var bottomBar: some View {
         HStack(spacing: 12) {
-            Button {
+            Button("Save") {
                 save()
-            } label: {
-                Text("Save")
-                    .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
+            .buttonStyle(OutlinedButtonStyle())
             .disabled(!draft.isValidForSave)
+            .opacity(draft.isValidForSave ? 1 : 0.4)
 
-            Button {
+            Button("Start Workout") {
                 startingBlueprint = draft.blueprint
-            } label: {
-                Text("Start Workout")
-                    .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
+            .buttonStyle(GlowButtonStyle())
             .disabled(!draft.isValidForStart)
+            .opacity(draft.isValidForStart ? 1 : 0.4)
         }
         .padding()
-        .background(.bar)
+        .background(AppTheme.background)
     }
 
     private func save() {
@@ -130,4 +208,5 @@ struct WorkoutSetupView: View {
         WorkoutSetupView(existingPlan: nil)
     }
     .modelContainer(for: WorkoutPlan.self, inMemory: true)
+    .preferredColorScheme(.dark)
 }

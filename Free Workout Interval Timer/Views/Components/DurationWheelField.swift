@@ -2,13 +2,14 @@
 //  DurationWheelField.swift
 //  Free Workout Interval Timer
 //
-//  A labeled minutes:seconds wheel picker for entering a duration.
+//  A minutes:seconds wheel picker styled to match the app's Bold & Energetic
+//  identity: bigger digits, unit captions under each column, and a glowing
+//  selection band standing in for the native picker's plain highlight.
 //
 
 import SwiftUI
 
 struct DurationWheelField: View {
-    let title: String
     @Binding var duration: TimeInterval
     var minuteRange: ClosedRange<Int> = 0...30
 
@@ -33,32 +34,43 @@ struct DurationWheelField: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack {
-                Text(title)
-                Spacer()
-                Text(duration.minutesSecondsString)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-            }
-
-            HStack(spacing: 0) {
-                Picker("Minutes", selection: minutesBinding) {
-                    ForEach(minuteRange, id: \.self) { minute in
-                        Text("\(minute) min").tag(minute)
-                    }
-                }
-                .pickerStyle(.wheel)
-
-                Picker("Seconds", selection: secondsBinding) {
-                    ForEach(0..<60, id: \.self) { second in
-                        Text("\(second) sec").tag(second)
-                    }
-                }
-                .pickerStyle(.wheel)
-            }
-            .frame(height: 110)
+        HStack(spacing: 0) {
+            wheelColumn(selection: minutesBinding, values: Array(minuteRange), unit: "min")
+            wheelColumn(selection: secondsBinding, values: Array(0..<60), unit: "sec")
         }
-        .padding(.vertical, 4)
+        .frame(height: 150)
+    }
+
+    private func wheelColumn(selection: Binding<Int>, values: [Int], unit: String) -> some View {
+        VStack(spacing: 0) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(AppTheme.flare.opacity(0.16))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(AppTheme.flareGradient, lineWidth: 1)
+                    )
+                    .frame(height: 38)
+                    .allowsHitTesting(false)
+
+                Picker(unit, selection: selection) {
+                    ForEach(values, id: \.self) { value in
+                        Text("\(value)")
+                            .font(.system(.title2, design: .rounded).weight(.bold))
+                            .foregroundStyle(AppTheme.textPrimary)
+                            .tag(value)
+                    }
+                }
+                .pickerStyle(.wheel)
+                .labelsHidden()
+            }
+
+            Text(unit)
+                .font(.system(.caption, design: .rounded).weight(.bold))
+                .tracking(0.8)
+                .textCase(.uppercase)
+                .foregroundStyle(AppTheme.textSecondary)
+                .padding(.top, 6)
+        }
     }
 }
