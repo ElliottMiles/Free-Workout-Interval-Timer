@@ -53,11 +53,20 @@ final class VoiceAnnouncer {
     /// "Daniel (Premium)") gets its own distinct name from the system, so it
     /// simply appears as its own row alongside the standard one. Favorites
     /// sort first, then everything else by name.
+    ///
+    /// The same name can appear once per region/dialect (e.g. "Eddy" for
+    /// both en-US and en-GB) since a region tag isn't part of `.name` — we
+    /// only ever keep one row per name, preferring the en-US dialect when
+    /// the device has it.
     static func availableVoices() -> [AVSpeechSynthesisVoice] {
         let candidates = AVSpeechSynthesisVoice.speechVoices()
             .filter { $0.language.hasPrefix("en") && !blockedVoiceNames.contains($0.name) }
 
-        return candidates.sorted { a, b in
+        let deduped = Dictionary(grouping: candidates, by: \.name).values.compactMap { voices in
+            voices.first { $0.language == "en-US" } ?? voices.sorted { $0.language < $1.language }.first
+        }
+
+        return deduped.sorted { a, b in
             let aIndex = favoriteOrder.firstIndex(of: a.name)
             let bIndex = favoriteOrder.firstIndex(of: b.name)
             switch (aIndex, bIndex) {
