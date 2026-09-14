@@ -144,6 +144,17 @@ struct WorkoutSetupView: View {
                                 .font(.system(.body, design: .rounded).weight(.semibold))
                                 .foregroundStyle(AppTheme.textPrimary)
                                 .tint(AppTheme.flare)
+
+                                Button {
+                                    isTextFieldFocused = false
+                                    draggingExerciseIndex = nil
+                                    draft.deleteExercise(at: index)
+                                } label: {
+                                    Image(systemName: "minus.circle.fill")
+                                        .foregroundStyle(draft.exerciseNames.count > 1 ? AppTheme.flare : AppTheme.textFaint)
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(draft.exerciseNames.count <= 1)
                             }
                             .opacity(draggingExerciseIndex == index ? 0.5 : 1)
                             .onDrop(
@@ -157,7 +168,7 @@ struct WorkoutSetupView: View {
                         }
                     }
                     .themedCard()
-                    Text("Edit the name of each set here. Drag the handle to reorder.")
+                    Text("Edit the name of each set here. Drag the handle to reorder, or tap − to delete.")
                         .font(.footnote)
                         .foregroundStyle(AppTheme.textSecondary)
                         .padding(.horizontal, 4)

@@ -31,6 +31,14 @@ struct WorkoutDraft: Equatable {
         }
     }
 
+    /// Removes the exercise at `index` and drops `numberOfSets` to match.
+    /// No-ops if only one exercise remains, since a workout needs at least one.
+    mutating func deleteExercise(at index: Int) {
+        guard exerciseNames.count > 1, exerciseNames.indices.contains(index) else { return }
+        exerciseNames.remove(at: index)
+        numberOfSets = exerciseNames.count
+    }
+
     /// Exercise names with blanks replaced by a positional default label.
     var normalizedExerciseNames: [String] {
         exerciseNames.enumerated().map { index, name in
