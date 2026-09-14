@@ -5,7 +5,6 @@
 
 import SwiftUI
 import SwiftData
-import UniformTypeIdentifiers
 
 private enum TimingSheet: Identifiable, Hashable {
     case workTime
@@ -29,6 +28,8 @@ struct WorkoutSetupView: View {
     @State private var activeSheet: TimingSheet?
     @State private var isBreakdownExpanded = false
     @State private var draggingExerciseIndex: Int?
+    @State private var exerciseRowFrames: [Int: CGRect] = [:]
+    @State private var exerciseDragOriginY: CGFloat?
     @FocusState private var isTextFieldFocused: Bool
 
     private var workoutSegments: [WorkoutSegment] {
@@ -130,10 +131,15 @@ struct WorkoutSetupView: View {
                                     .foregroundStyle(AppTheme.textFaint)
                                     .frame(width: 24, height: 24)
                                     .contentShape(Rectangle())
-                                    .onDrag {
-                                        draggingExerciseIndex = index
-                                        return NSItemProvider(object: "\(index)" as NSString)
-                                    }
+                                    .background(
+                                        GeometryReader { geo in
+                                            Color.clear.preference(
+                                                key: ExerciseRowFramePreferenceKey.self,
+                                                value: [index: geo.frame(in: .named("exercisesList"))]
+                                            )
+                                        }
+                                    )
+                                    .gesture(exerciseDragGesture(for: index))
 
                                 TextField(
                                     "",
@@ -157,17 +163,11 @@ struct WorkoutSetupView: View {
                                 .disabled(draft.exerciseNames.count <= 1)
                             }
                             .opacity(draggingExerciseIndex == index ? 0.5 : 1)
-                            .onDrop(
-                                of: [.text],
-                                delegate: ExerciseReorderDropDelegate(
-                                    targetIndex: index,
-                                    exerciseNames: $draft.exerciseNames,
-                                    draggingIndex: $draggingExerciseIndex
-                                )
-                            )
                         }
                     }
                     .themedCard()
+                    .coordinateSpace(name: "exercisesList")
+                    .onPreferenceChange(ExerciseRowFramePreferenceKey.self) { exerciseRowFrames = $0 }
                     Text("Edit the name of each set here. Drag the handle to reorder, or tap − to delete.")
                         .font(.footnote)
                         .foregroundStyle(AppTheme.textSecondary)
@@ -230,6 +230,45 @@ struct WorkoutSetupView: View {
         }
     }
 
+    /// A plain SwiftUI gesture (rather than the system onDrag/onDrop
+    /// machinery) so `.onEnded` is guaranteed to fire the instant the finger
+    /// lifts, regardless of where — no dependence on hitting a drop target,
+    /// so the dimmed "dragging" state can never get stuck.
+    private func exerciseDragGesture(for index: Int) -> some Gesture {
+        DragGesture(minimumDistance: 4, coordinateSpace: .named("exercisesList"))
+            .onChanged { value in
+                if draggingExerciseIndex == nil {
+                    isTextFieldFocused = false
+                    draggingExerciseIndex = index
+                    exerciseDragOriginY = exerciseRowFrames[index]?.midY
+                }
+                guard let sourceIndex = draggingExerciseIndex,
+                      let originY = exerciseDragOriginY else { return }
+
+                // originY is captured once, at the start of this drag, and
+                // never moves — value.translation is always relative to that
+                // same starting touch point, so this is the finger's true
+                // current position regardless of how many swaps have
+                // happened so far. Recomputing the origin from the row's
+                // post-swap slot on every change (the previous bug) double-
+                // counts the translation and cascades the item to one end
+                // of the list almost instantly.
+                let currentY = originY + value.translation.height
+                if let targetIndex = exerciseRowFrames.first(where: { $0.value.minY <= currentY && currentY <= $0.value.maxY })?.key,
+                   targetIndex != sourceIndex {
+                    draft.exerciseNames.move(
+                        fromOffsets: IndexSet(integer: sourceIndex),
+                        toOffset: targetIndex > sourceIndex ? targetIndex + 1 : targetIndex
+                    )
+                    draggingExerciseIndex = targetIndex
+                }
+            }
+            .onEnded { _ in
+                draggingExerciseIndex = nil
+                exerciseDragOriginY = nil
+            }
+    }
+
     private func sectionLabel(_ text: String) -> some View {
         Text(text.uppercased())
             .font(.system(.caption, design: .rounded).weight(.bold))
@@ -269,31 +308,11 @@ struct WorkoutSetupView: View {
     }
 }
 
-private struct ExerciseReorderDropDelegate: DropDelegate {
-    let targetIndex: Int
-    @Binding var exerciseNames: [String]
-    @Binding var draggingIndex: Int?
+private struct ExerciseRowFramePreferenceKey: PreferenceKey {
+    static var defaultValue: [Int: CGRect] = [:]
 
-    func dropUpdated(info: DropInfo) -> DropProposal? {
-        DropProposal(operation: .move)
-    }
-
-    func performDrop(info: DropInfo) -> Bool {
-        draggingIndex = nil
-        return true
-    }
-
-    func dropEntered(info: DropInfo) {
-        guard let draggingIndex,
-              draggingIndex != targetIndex,
-              exerciseNames.indices.contains(draggingIndex),
-              exerciseNames.indices.contains(targetIndex) else { return }
-
-        exerciseNames.move(
-            fromOffsets: IndexSet(integer: draggingIndex),
-            toOffset: targetIndex > draggingIndex ? targetIndex + 1 : targetIndex
-        )
-        self.draggingIndex = targetIndex
+    static func reduce(value: inout [Int: CGRect], nextValue: () -> [Int: CGRect]) {
+        value.merge(nextValue()) { _, new in new }
     }
 }
 
