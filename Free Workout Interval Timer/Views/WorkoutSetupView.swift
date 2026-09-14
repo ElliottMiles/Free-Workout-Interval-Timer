@@ -5,6 +5,7 @@
 
 import SwiftUI
 import SwiftData
+import UniformTypeIdentifiers
 
 private enum TimingSheet: Identifiable, Hashable {
     case workTime
@@ -27,6 +28,7 @@ struct WorkoutSetupView: View {
     @State private var startingBlueprint: WorkoutBlueprint?
     @State private var activeSheet: TimingSheet?
     @State private var isBreakdownExpanded = false
+    @State private var draggingExerciseIndex: Int?
     @FocusState private var isTextFieldFocused: Bool
 
     private var workoutSegments: [WorkoutSegment] {
@@ -123,19 +125,39 @@ struct WorkoutSetupView: View {
                             if index > 0 {
                                 Rectangle().fill(AppTheme.divider).frame(height: 1)
                             }
-                            TextField(
-                                "",
-                                text: $draft.exerciseNames[index],
-                                prompt: Text("Set \(index + 1)").foregroundStyle(AppTheme.textFaint)
+                            HStack(spacing: 12) {
+                                Image(systemName: "line.3.horizontal")
+                                    .foregroundStyle(AppTheme.textFaint)
+                                    .frame(width: 24, height: 24)
+                                    .contentShape(Rectangle())
+                                    .onDrag {
+                                        draggingExerciseIndex = index
+                                        return NSItemProvider(object: "\(index)" as NSString)
+                                    }
+
+                                TextField(
+                                    "",
+                                    text: $draft.exerciseNames[index],
+                                    prompt: Text("Set \(index + 1)").foregroundStyle(AppTheme.textFaint)
+                                )
+                                .focused($isTextFieldFocused)
+                                .font(.system(.body, design: .rounded).weight(.semibold))
+                                .foregroundStyle(AppTheme.textPrimary)
+                                .tint(AppTheme.flare)
+                            }
+                            .opacity(draggingExerciseIndex == index ? 0.5 : 1)
+                            .onDrop(
+                                of: [.text],
+                                delegate: ExerciseReorderDropDelegate(
+                                    targetIndex: index,
+                                    exerciseNames: $draft.exerciseNames,
+                                    draggingIndex: $draggingExerciseIndex
+                                )
                             )
-                            .focused($isTextFieldFocused)
-                            .font(.system(.body, design: .rounded).weight(.semibold))
-                            .foregroundStyle(AppTheme.textPrimary)
-                            .tint(AppTheme.flare)
                         }
                     }
                     .themedCard()
-                    Text("Edit the name of each set here.")
+                    Text("Edit the name of each set here. Drag the handle to reorder.")
                         .font(.footnote)
                         .foregroundStyle(AppTheme.textSecondary)
                         .padding(.horizontal, 4)
@@ -233,6 +255,34 @@ struct WorkoutSetupView: View {
             WorkoutRepository.createPlan(from: draft, sortOrder: sortOrder, in: modelContext)
         }
         dismiss()
+    }
+}
+
+private struct ExerciseReorderDropDelegate: DropDelegate {
+    let targetIndex: Int
+    @Binding var exerciseNames: [String]
+    @Binding var draggingIndex: Int?
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        draggingIndex = nil
+        return true
+    }
+
+    func dropEntered(info: DropInfo) {
+        guard let draggingIndex,
+              draggingIndex != targetIndex,
+              exerciseNames.indices.contains(draggingIndex),
+              exerciseNames.indices.contains(targetIndex) else { return }
+
+        exerciseNames.move(
+            fromOffsets: IndexSet(integer: draggingIndex),
+            toOffset: targetIndex > draggingIndex ? targetIndex + 1 : targetIndex
+        )
+        self.draggingIndex = targetIndex
     }
 }
 
