@@ -26,7 +26,7 @@ enum DefaultWorkoutSeeder {
     }
 
     private static var presetDrafts: [WorkoutDraft] {
-        [stretchDraft, tabataDraft, sprintDraft]
+        [stretchDraft, tabataDraft, sprintDraft, absDraft]
     }
 
     private static var stretchDraft: WorkoutDraft {
@@ -78,6 +78,29 @@ enum DefaultWorkoutSeeder {
         draft.restBetweenSets = 30
         draft.restBetweenRounds = 60
         draft.exerciseNames = ["Sprint", "Sprint"]
+        return draft
+    }
+
+    private static var absDraft: WorkoutDraft {
+        var draft = WorkoutDraft()
+        draft.name = "Abs"
+        draft.numberOfRounds = 1
+        draft.numberOfSets = 10
+        draft.workDuration = 25
+        draft.restBetweenSets = 5
+        draft.restBetweenRounds = 0
+        draft.exerciseNames = [
+            "Plank",
+            "Mountain Climbers",
+            "Leg Raises",
+            "Flutter Kicks",
+            "Bicycle Crunches",
+            "Scissor Kicks",
+            "Crunches",
+            "Russian Twists",
+            "Heel Taps",
+            "Hollow Hold",
+        ]
         return draft
     }
 }
