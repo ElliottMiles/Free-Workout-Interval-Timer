@@ -8,6 +8,7 @@ import SwiftData
 
 struct SavedWorkoutsListView: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.scenePhase) private var scenePhase
     @Query(sort: \WorkoutPlan.sortOrder) private var plans: [WorkoutPlan]
 
     @State private var showingSettings = false
@@ -67,6 +68,14 @@ struct SavedWorkoutsListView: View {
             }
             .sheet(isPresented: $showingSettings) {
                 SettingsView()
+            }
+        }
+        .task {
+            await ReminderScheduler.resyncAll(in: modelContext)
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active {
+                Task { await ReminderScheduler.resyncAll(in: modelContext) }
             }
         }
     }

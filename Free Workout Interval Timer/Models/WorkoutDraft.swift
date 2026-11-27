@@ -17,6 +17,8 @@ struct WorkoutDraft: Equatable {
     var restBetweenSets: TimeInterval = 15
     var restBetweenRounds: TimeInterval = 60
     var exerciseNames: [String] = ["", "", "", ""]
+    /// Scheduled reminders, keyed by `Weekday.rawValue`.
+    var reminders: [Int: ReminderTime] = [:]
 
     static let roundsRange = 1...50
     static let setsRange = 1...50
@@ -87,5 +89,8 @@ extension WorkoutDraft {
         restBetweenRounds = plan.restBetweenRoundsDuration
         exerciseNames = firstRoundSets.map(\.exerciseName)
         syncExerciseNamesCount()
+        reminders = Dictionary(uniqueKeysWithValues: plan.reminders.map {
+            ($0.weekday, ReminderTime(hour: $0.hour, minute: $0.minute))
+        })
     }
 }

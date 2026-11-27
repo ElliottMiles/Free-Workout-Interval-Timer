@@ -5,6 +5,8 @@
 
 import SwiftUI
 import SwiftData
+import UIKit
+import UserNotifications
 
 private enum TimingSheet: Identifiable, Hashable {
     case workTime
@@ -17,6 +19,7 @@ private enum TimingSheet: Identifiable, Hashable {
 struct WorkoutSetupView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @Query(sort: \WorkoutPlan.sortOrder) private var allPlans: [WorkoutPlan]
     @AppStorage(AppSettingsKeys.warmupDuration) private var warmupDuration = AppSettingsDefaults.warmupDuration
     @AppStorage(AppSettingsKeys.cooldownDuration) private var cooldownDuration = AppSettingsDefaults.cooldownDuration
@@ -30,6 +33,8 @@ struct WorkoutSetupView: View {
     @State private var draggingExerciseIndex: Int?
     @State private var exerciseRowFrames: [Int: CGRect] = [:]
     @State private var exerciseDragOriginY: CGFloat?
+    @State private var activeReminderDay: Weekday?
+    @State private var notificationAuthorizationStatus: UNAuthorizationStatus = .notDetermined
     @FocusState private var isTextFieldFocused: Bool
 
     private var workoutSegments: [WorkoutSegment] {
@@ -204,6 +209,51 @@ struct WorkoutSetupView: View {
                     .tint(AppTheme.textPrimary)
                     .themedCard()
                     .padding(.top, 8)
+
+                    sectionLabel("Reminders").padding(.top, 8)
+                    VStack(spacing: 14) {
+                        ForEach(Weekday.allCases) { day in
+                            if day != .sunday {
+                                Rectangle().fill(AppTheme.divider).frame(height: 1)
+                            }
+                            HStack(spacing: 12) {
+                                Text(day.name)
+                                    .font(.system(.body, design: .rounded).weight(.semibold))
+                                    .foregroundStyle(AppTheme.textPrimary)
+
+                                Spacer()
+
+                                if let time = draft.reminders[day.rawValue] {
+                                    Button {
+                                        isTextFieldFocused = false
+                                        activeReminderDay = day
+                                    } label: {
+                                        HStack(spacing: 6) {
+                                            ValueChip(text: time.displayString)
+                                            Image(systemName: "chevron.right")
+                                                .font(.caption.weight(.bold))
+                                                .foregroundStyle(AppTheme.textFaint)
+                                        }
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+
+                                Toggle("", isOn: reminderEnabledBinding(for: day))
+                                    .labelsHidden()
+                                    .tint(AppTheme.flare)
+                            }
+                        }
+                    }
+                    .themedCard()
+
+                    if notificationAuthorizationStatus == .denied {
+                        notificationsOffBanner
+                    }
+
+                    Text("Pick any days you'd like a nudge to work out. Tap the time to change it.")
+                        .font(.footnote)
+                        .foregroundStyle(AppTheme.textSecondary)
+                        .padding(.horizontal, 4)
                 }
                 .padding()
                 .padding(.bottom, 90)
@@ -228,6 +278,78 @@ struct WorkoutSetupView: View {
                 DurationPickerSheet(title: "Rest Between Rounds", duration: $draft.restBetweenRounds, minuteRange: 0...10)
             }
         }
+        .sheet(item: $activeReminderDay) { day in
+            ReminderTimePickerSheet(title: "\(day.name) Reminder", time: reminderTimeBinding(for: day))
+        }
+        .task {
+            await refreshNotificationAuthorizationStatus()
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active {
+                Task { await refreshNotificationAuthorizationStatus() }
+            }
+        }
+    }
+
+    private var notificationsOffBanner: some View {
+        Button {
+            openNotificationSettings()
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "bell.slash.fill")
+                    .foregroundStyle(AppTheme.flare)
+                Text("Notifications are off. Enable them in Settings to receive reminders.")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(AppTheme.textPrimary)
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(AppTheme.textFaint)
+            }
+            .padding(12)
+            .background(AppTheme.flare.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(AppTheme.flare.opacity(0.4), lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func refreshNotificationAuthorizationStatus() async {
+        notificationAuthorizationStatus = await ReminderScheduler.authorizationStatus()
+    }
+
+    private func reminderTimeBinding(for day: Weekday) -> Binding<ReminderTime> {
+        Binding(
+            get: { draft.reminders[day.rawValue] ?? .defaultTime },
+            set: { draft.reminders[day.rawValue] = $0 }
+        )
+    }
+
+    private func reminderEnabledBinding(for day: Weekday) -> Binding<Bool> {
+        Binding(
+            get: { draft.reminders[day.rawValue] != nil },
+            set: { isOn in
+                isTextFieldFocused = false
+                if isOn {
+                    draft.reminders[day.rawValue] = .defaultTime
+                    activeReminderDay = day
+                    Task {
+                        await ReminderScheduler.requestAuthorizationIfNeeded()
+                        await refreshNotificationAuthorizationStatus()
+                    }
+                } else {
+                    draft.reminders[day.rawValue] = nil
+                }
+            }
+        )
+    }
+
+    private func openNotificationSettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        UIApplication.shared.open(url)
     }
 
     /// A plain SwiftUI gesture (rather than the system onDrag/onDrop

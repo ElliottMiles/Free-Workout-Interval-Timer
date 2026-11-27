@@ -21,6 +21,8 @@ enum WorkoutRepository {
         )
         context.insert(plan)
         rebuildRounds(of: plan, from: draft)
+        rebuildReminders(of: plan, from: draft, in: context)
+        syncReminderNotifications(for: plan)
         return plan
     }
 
@@ -36,6 +38,8 @@ enum WorkoutRepository {
         plan.rounds = []
 
         rebuildRounds(of: plan, from: draft)
+        rebuildReminders(of: plan, from: draft, in: context)
+        syncReminderNotifications(for: plan)
     }
 
     @discardableResult
@@ -46,7 +50,30 @@ enum WorkoutRepository {
     }
 
     static func delete(_ plan: WorkoutPlan, in context: ModelContext) {
+        let planID = plan.id.uuidString
         context.delete(plan)
+        Task { await ReminderScheduler.cancel(planID: planID) }
+    }
+
+    private static func rebuildReminders(of plan: WorkoutPlan, from draft: WorkoutDraft, in context: ModelContext) {
+        for reminder in plan.reminders {
+            context.delete(reminder)
+        }
+        plan.reminders = draft.reminders.map { weekday, time in
+            WorkoutReminder(weekday: weekday, hour: time.hour, minute: time.minute, plan: plan)
+        }
+    }
+
+    /// Fire-and-forget: refreshes this plan's scheduled local notifications
+    /// to match its current reminders. Values are copied out to plain types
+    /// first so the background task never touches the SwiftData model.
+    private static func syncReminderNotifications(for plan: WorkoutPlan) {
+        let planID = plan.id.uuidString
+        let workoutName = plan.name
+        let reminders = plan.reminders.map { (weekday: $0.weekday, hour: $0.hour, minute: $0.minute) }
+        Task {
+            await ReminderScheduler.sync(planID: planID, workoutName: workoutName, reminders: reminders)
+        }
     }
 
     private static func rebuildRounds(of plan: WorkoutPlan, from draft: WorkoutDraft) {

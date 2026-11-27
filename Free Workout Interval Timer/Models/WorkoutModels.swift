@@ -23,6 +23,9 @@ final class WorkoutPlan {
     @Relationship(deleteRule: .cascade, inverse: \WorkoutRound.plan)
     var rounds: [WorkoutRound] = []
 
+    @Relationship(deleteRule: .cascade, inverse: \WorkoutReminder.plan)
+    var reminders: [WorkoutReminder] = []
+
     init(
         id: UUID = UUID(),
         name: String,
@@ -76,5 +79,23 @@ final class WorkoutSet {
         self.index = index
         self.exerciseName = exerciseName
         self.round = round
+    }
+}
+
+/// A user-scheduled reminder to do a workout on a given day of the week, at
+/// a given time. `weekday` matches `Calendar`'s weekday component (1 = Sunday
+/// ... 7 = Saturday), so it can be fed straight into a notification trigger.
+@Model
+final class WorkoutReminder {
+    var weekday: Int
+    var hour: Int
+    var minute: Int
+    var plan: WorkoutPlan?
+
+    init(weekday: Int, hour: Int, minute: Int, plan: WorkoutPlan? = nil) {
+        self.weekday = weekday
+        self.hour = hour
+        self.minute = minute
+        self.plan = plan
     }
 }
