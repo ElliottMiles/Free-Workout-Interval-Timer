@@ -115,15 +115,39 @@ struct ActiveWorkoutView: View {
                 .frame(height: 5)
                 .padding(.horizontal, 40)
 
-                Button {
-                    togglePause()
-                } label: {
-                    Image(systemName: engine.runState == .paused ? "play.fill" : "pause.fill")
-                        .font(.system(size: 26, weight: .bold))
-                        .foregroundStyle(AppTheme.background)
-                        .frame(width: 76, height: 76)
-                        .background(AppTheme.textPrimary, in: Circle())
-                        .shadow(color: mood.glowColor.opacity(0.55), radius: 16)
+                HStack(spacing: 28) {
+                    Button {
+                        voiceAnnouncer.stop()
+                        engine.skipToPreviousSegment()
+                    } label: {
+                        Image(systemName: "backward.fill")
+                            .font(.system(size: 20, weight: .bold))
+                            .foregroundStyle(AppTheme.textPrimary)
+                            .frame(width: 52, height: 52)
+                            .background(Color.white.opacity(0.08), in: Circle())
+                    }
+
+                    Button {
+                        togglePause()
+                    } label: {
+                        Image(systemName: engine.runState == .paused ? "play.fill" : "pause.fill")
+                            .font(.system(size: 26, weight: .bold))
+                            .foregroundStyle(AppTheme.background)
+                            .frame(width: 76, height: 76)
+                            .background(AppTheme.textPrimary, in: Circle())
+                            .shadow(color: mood.glowColor.opacity(0.55), radius: 16)
+                    }
+
+                    Button {
+                        voiceAnnouncer.stop()
+                        engine.skipToNextSegment()
+                    } label: {
+                        Image(systemName: "forward.fill")
+                            .font(.system(size: 20, weight: .bold))
+                            .foregroundStyle(AppTheme.textPrimary)
+                            .frame(width: 52, height: 52)
+                            .background(Color.white.opacity(0.08), in: Circle())
+                    }
                 }
             }
             .padding(.bottom, 24)

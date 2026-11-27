@@ -23,6 +23,9 @@ final class WorkoutTimerEngine: ObservableObject {
 
     /// Seconds-remaining thresholds at which a lead-up beep should fire.
     private static let leadUpThresholds: [Int] = [3, 2, 1]
+    /// How far into a segment the user can be before the rewind button
+    /// restarts it instead of jumping to the previous segment.
+    private static let rewindThreshold: TimeInterval = 3
 
     @Published private(set) var runState: RunState = .idle
     @Published private(set) var currentIndex: Int = 0
@@ -93,11 +96,48 @@ final class WorkoutTimerEngine: ObservableObject {
         remainingInSegment = segments.first?.duration ?? 0
     }
 
-    private func beginSegment(_ segment: WorkoutSegment) {
+    private func beginSegment(_ segment: WorkoutSegment, paused: Bool = false) {
         firedLeadUpThresholds = []
         remainingInSegment = segment.duration
-        segmentEndDate = Date().addingTimeInterval(segment.duration)
-        startTimer()
+        if paused {
+            segmentEndDate = nil
+            remainingAtPause = segment.duration
+            stopTimer()
+        } else {
+            segmentEndDate = Date().addingTimeInterval(segment.duration)
+            startTimer()
+        }
+    }
+
+    /// Jumps directly to the segment at `index`, firing the same transition
+    /// callback a natural advance would (so the transition tone and voice
+    /// announcement stay consistent with manual skip/rewind).
+    private func goToSegment(at index: Int, preservePause: Bool) {
+        guard segments.indices.contains(index) else { return }
+        let previousSegment = currentSegment
+        currentIndex = index
+        let target = segments[index]
+        beginSegment(target, paused: preservePause)
+        onSegmentTransition?(previousSegment, target)
+    }
+
+    /// Skips to the next segment, or finishes the workout if this is the
+    /// last one. Mirrors the tick-driven `advance()` but preserves a paused
+    /// state instead of always resuming.
+    func skipToNextSegment() {
+        guard runState == .running || runState == .paused else { return }
+        advance(preservePause: runState == .paused)
+    }
+
+    /// Restarts the current segment, unless the user is within
+    /// `rewindThreshold` seconds of its start, in which case it jumps to the
+    /// start of the previous segment instead (or restarts the current one
+    /// if there is no previous segment).
+    func skipToPreviousSegment() {
+        guard runState == .running || runState == .paused, let current = currentSegment else { return }
+        let elapsed = current.duration - remainingInSegment
+        let targetIndex = (elapsed > Self.rewindThreshold || currentIndex == 0) ? currentIndex : currentIndex - 1
+        goToSegment(at: targetIndex, preservePause: runState == .paused)
     }
 
     private func startTimer() {
@@ -135,7 +175,7 @@ final class WorkoutTimerEngine: ObservableObject {
         }
     }
 
-    private func advance() {
+    private func advance(preservePause: Bool = false) {
         let finishedSegment = currentSegment
         let nextIndex = currentIndex + 1
 
@@ -145,13 +185,14 @@ final class WorkoutTimerEngine: ObservableObject {
             currentIndex = segments.count
             remainingInSegment = 0
             segmentEndDate = nil
+            remainingAtPause = nil
             onSegmentTransition?(finishedSegment, nil)
             return
         }
 
         currentIndex = nextIndex
         let next = segments[nextIndex]
-        beginSegment(next)
+        beginSegment(next, paused: preservePause)
         onSegmentTransition?(finishedSegment, next)
     }
 }
