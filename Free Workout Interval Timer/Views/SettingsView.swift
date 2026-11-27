@@ -5,6 +5,7 @@
 
 import SwiftUI
 import AVFoundation
+import UIKit
 
 private enum SettingsSheet: Identifiable, Hashable {
     case warmup
@@ -85,11 +86,33 @@ struct SettingsView: View {
                                             .font(.caption.weight(.bold))
                                             .foregroundStyle(AppTheme.textFaint)
                                     }
+                                    .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
                             }
                         }
                         .tint(AppTheme.flare)
+                        .font(.system(.body, design: .rounded).weight(.semibold))
+                        .foregroundStyle(AppTheme.textPrimary)
+                        .themedCard()
+
+                        sectionLabel("About")
+                            .padding(.top, 8)
+                        VStack(spacing: 14) {
+                            Button {
+                                openAppStoreReview()
+                            } label: {
+                                HStack {
+                                    Text("Rate the App")
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(AppTheme.textFaint)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
                         .font(.system(.body, design: .rounded).weight(.semibold))
                         .foregroundStyle(AppTheme.textPrimary)
                         .themedCard()
@@ -118,6 +141,11 @@ struct SettingsView: View {
                 VoicePickerView(selectedIdentifier: $voiceIdentifier)
             }
         }
+    }
+
+    private func openAppStoreReview() {
+        guard let url = URL(string: "https://apps.apple.com/app/id6812917917?action=write-review") else { return }
+        UIApplication.shared.open(url)
     }
 
     private var currentVoiceName: String {

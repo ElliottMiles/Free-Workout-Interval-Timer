@@ -14,6 +14,7 @@ enum AppSettingsKeys {
     static let voiceAnnouncementsEnabled = "voiceAnnouncementsEnabled"
     static let voiceIdentifier = "voiceIdentifier"
     static let hasSeededDefaultWorkouts = "hasSeededDefaultWorkouts"
+    static let completedWorkoutCount = "completedWorkoutCount"
 }
 
 enum AppSettingsDefaults {

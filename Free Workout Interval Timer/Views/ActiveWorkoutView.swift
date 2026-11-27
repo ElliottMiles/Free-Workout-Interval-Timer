@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import StoreKit
 import UIKit
 
 struct ActiveWorkoutView: View {
@@ -11,6 +12,8 @@ struct ActiveWorkoutView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.requestReview) private var requestReview
+    @AppStorage(AppSettingsKeys.completedWorkoutCount) private var completedWorkoutCount = 0
     @AppStorage(AppSettingsKeys.keepScreenAwake) private var keepScreenAwake = true
     @AppStorage(AppSettingsKeys.hapticsEnabled) private var hapticsEnabled = true
     @AppStorage(AppSettingsKeys.warmupDuration) private var warmupDuration = AppSettingsDefaults.warmupDuration
@@ -219,6 +222,16 @@ struct ActiveWorkoutView: View {
             .padding(.top, 8)
         }
         .padding()
+        .task {
+            // Ask after the 3rd completed workout (enough for a real
+            // opinion to have formed) and again after the 10th, as a second
+            // chance to catch someone who ignored or missed the first ask.
+            // The system itself also caps how often this can actually
+            // appear, but there's no reason to call it beyond these two.
+            guard completedWorkoutCount == 3 || completedWorkoutCount == 10 else { return }
+            try? await Task.sleep(for: .seconds(1))
+            requestReview()
+        }
     }
 
     private func segmentIcon(for segment: WorkoutSegment) -> String {
@@ -253,6 +266,7 @@ struct ActiveWorkoutView: View {
             } else {
                 completionMessage = ActiveWorkoutView.completionMessages.randomElement() ?? completionMessage
                 audio.playCompletion()
+                completedWorkoutCount += 1
             }
         }
 
