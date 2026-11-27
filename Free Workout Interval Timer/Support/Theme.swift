@@ -159,21 +159,3 @@ struct GlowButtonStyle: ButtonStyle {
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
     }
 }
-
-/// A secondary, outlined button style for less prominent actions.
-struct OutlinedButtonStyle: ButtonStyle {
-    var isFullWidth: Bool = true
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(.body, design: .rounded).weight(.semibold))
-            .foregroundStyle(AppTheme.textPrimary)
-            .frame(maxWidth: isFullWidth ? .infinity : nil)
-            .padding(.vertical, 14)
-            .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(AppTheme.surfaceBorder, lineWidth: 1.5)
-            )
-            .opacity(configuration.isPressed ? 0.7 : 1)
-    }
-}

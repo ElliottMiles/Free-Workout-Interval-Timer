@@ -18,7 +18,6 @@ private enum TimingSheet: Identifiable, Hashable {
 
 struct WorkoutSetupView: View {
     @Environment(\.modelContext) private var modelContext
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Query(sort: \WorkoutPlan.sortOrder) private var allPlans: [WorkoutPlan]
     @AppStorage(AppSettingsKeys.warmupDuration) private var warmupDuration = AppSettingsDefaults.warmupDuration
@@ -27,6 +26,8 @@ struct WorkoutSetupView: View {
     let existingPlan: WorkoutPlan?
 
     @State private var draft: WorkoutDraft
+    @State private var persistedPlan: WorkoutPlan?
+    @State private var autosaveTask: Task<Void, Never>?
     @State private var startingBlueprint: WorkoutBlueprint?
     @State private var activeSheet: TimingSheet?
     @State private var isBreakdownExpanded = false
@@ -49,6 +50,7 @@ struct WorkoutSetupView: View {
     init(existingPlan: WorkoutPlan?) {
         self.existingPlan = existingPlan
         _draft = State(initialValue: existingPlan.map(WorkoutDraft.init(plan:)) ?? WorkoutDraft())
+        _persistedPlan = State(initialValue: existingPlan)
     }
 
     var body: some View {
@@ -289,6 +291,15 @@ struct WorkoutSetupView: View {
                 Task { await refreshNotificationAuthorizationStatus() }
             }
         }
+        .onChange(of: draft) { _, _ in
+            scheduleAutosave()
+        }
+        .onDisappear {
+            // Flush immediately on exit instead of waiting out the debounce,
+            // so navigating away right after a change never loses it.
+            autosaveTask?.cancel()
+            performSave()
+        }
     }
 
     private var notificationsOffBanner: some View {
@@ -400,33 +411,34 @@ struct WorkoutSetupView: View {
     }
 
     private var bottomBar: some View {
-        HStack(spacing: 12) {
-            Button("Save") {
-                save()
-            }
-            .buttonStyle(OutlinedButtonStyle())
-            .disabled(!draft.isValidForSave)
-            .opacity(draft.isValidForSave ? 1 : 0.4)
-
-            Button("Start Workout") {
-                startingBlueprint = draft.blueprint
-            }
-            .buttonStyle(GlowButtonStyle())
-            .disabled(!draft.isValidForStart)
-            .opacity(draft.isValidForStart ? 1 : 0.4)
+        Button("Start Workout") {
+            startingBlueprint = draft.blueprint
         }
+        .buttonStyle(GlowButtonStyle())
+        .disabled(!draft.isValidForStart)
+        .opacity(draft.isValidForStart ? 1 : 0.4)
         .padding()
         .background(AppTheme.background)
     }
 
-    private func save() {
-        if let existingPlan {
-            WorkoutRepository.update(existingPlan, with: draft, in: modelContext)
-        } else {
-            let sortOrder = (allPlans.map(\.sortOrder).max() ?? -1) + 1
-            WorkoutRepository.createPlan(from: draft, sortOrder: sortOrder, in: modelContext)
+    /// Debounces autosave so rapid edits (e.g. typing a name) collapse into
+    /// one write instead of rebuilding the whole plan on every keystroke.
+    private func scheduleAutosave() {
+        autosaveTask?.cancel()
+        autosaveTask = Task {
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            performSave()
         }
-        dismiss()
+    }
+
+    private func performSave() {
+        if let persistedPlan {
+            WorkoutRepository.update(persistedPlan, with: draft, in: modelContext)
+        } else if draft.isValidForSave {
+            let sortOrder = (allPlans.map(\.sortOrder).max() ?? -1) + 1
+            persistedPlan = WorkoutRepository.createPlan(from: draft, sortOrder: sortOrder, in: modelContext)
+        }
     }
 }
 
