@@ -22,7 +22,7 @@ enum WorkoutRepository {
         context.insert(plan)
         rebuildRounds(of: plan, from: draft)
         rebuildReminders(of: plan, from: draft, in: context)
-        syncReminderNotifications(for: plan)
+        syncReminderNotifications(in: context)
         return plan
     }
 
@@ -39,7 +39,7 @@ enum WorkoutRepository {
 
         rebuildRounds(of: plan, from: draft)
         rebuildReminders(of: plan, from: draft, in: context)
-        syncReminderNotifications(for: plan)
+        syncReminderNotifications(in: context)
     }
 
     @discardableResult
@@ -50,9 +50,8 @@ enum WorkoutRepository {
     }
 
     static func delete(_ plan: WorkoutPlan, in context: ModelContext) {
-        let planID = plan.id.uuidString
         context.delete(plan)
-        Task { await ReminderScheduler.cancel(planID: planID) }
+        syncReminderNotifications(in: context)
     }
 
     private static func rebuildReminders(of plan: WorkoutPlan, from draft: WorkoutDraft, in context: ModelContext) {
@@ -64,15 +63,14 @@ enum WorkoutRepository {
         }
     }
 
-    /// Fire-and-forget: refreshes this plan's scheduled local notifications
-    /// to match its current reminders. Values are copied out to plain types
-    /// first so the background task never touches the SwiftData model.
-    private static func syncReminderNotifications(for plan: WorkoutPlan) {
-        let planID = plan.id.uuidString
-        let workoutName = plan.name
-        let reminders = plan.reminders.map { (weekday: $0.weekday, hour: $0.hour, minute: $0.minute) }
+    /// Fire-and-forget: re-syncs every workout's scheduled local
+    /// notifications against the shared app-wide budget. A change to one
+    /// plan's reminders can shift how much of that budget every other plan
+    /// gets, so this always re-syncs everything, not just the plan that
+    /// changed.
+    private static func syncReminderNotifications(in context: ModelContext) {
         Task {
-            await ReminderScheduler.sync(planID: planID, workoutName: workoutName, reminders: reminders)
+            await ReminderScheduler.resyncAll(in: context)
         }
     }
 
