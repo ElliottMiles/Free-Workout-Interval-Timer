@@ -26,7 +26,7 @@ enum DefaultWorkoutSeeder {
     }
 
     private static var presetDrafts: [WorkoutDraft] {
-        [stretchDraft, tabataDraft, sprintDraft, absDraft]
+        [stretchDraft, tabataDraft, sprintDraft, absDraft, pyramidCardioDraft]
     }
 
     private static var stretchDraft: WorkoutDraft {
@@ -100,6 +100,30 @@ enum DefaultWorkoutSeeder {
             "Russian Twists",
             "Heel Taps",
             "Hollow Hold",
+        ]
+        return draft
+    }
+
+    /// Showcases Custom Intervals mode: an irregular pyramid of durations
+    /// (not a uniform work/rest grid), with an explicit rest between each
+    /// exercise but none auto-inserted — and a single, longer rest only
+    /// between the two rounds.
+    private static var pyramidCardioDraft: WorkoutDraft {
+        var draft = WorkoutDraft()
+        draft.name = "Pyramid Cardio"
+        draft.usesCustomIntervals = true
+        draft.customNumberOfRounds = 2
+        draft.customRestBetweenRounds = 30
+        draft.customIntervals = [
+            CustomInterval(kind: .work, name: "Jump Squats", duration: 20),
+            CustomInterval(kind: .rest, name: "", duration: 5),
+            CustomInterval(kind: .work, name: "Mountain Climbers", duration: 40),
+            CustomInterval(kind: .rest, name: "", duration: 5),
+            CustomInterval(kind: .work, name: "Squats", duration: 60),
+            CustomInterval(kind: .rest, name: "", duration: 5),
+            CustomInterval(kind: .work, name: "Push-ups", duration: 40),
+            CustomInterval(kind: .rest, name: "", duration: 5),
+            CustomInterval(kind: .work, name: "High Knees", duration: 20),
         ]
         return draft
     }

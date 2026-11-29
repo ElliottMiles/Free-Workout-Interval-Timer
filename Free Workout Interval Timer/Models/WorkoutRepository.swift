@@ -15,12 +15,16 @@ enum WorkoutRepository {
         let plan = WorkoutPlan(
             name: draft.trimmedName,
             sortOrder: sortOrder,
+            usesCustomIntervals: draft.usesCustomIntervals,
             workDuration: draft.workDuration,
             restBetweenSetsDuration: draft.restBetweenSets,
-            restBetweenRoundsDuration: draft.restBetweenRounds
+            restBetweenRoundsDuration: draft.restBetweenRounds,
+            customNumberOfRounds: draft.customNumberOfRounds,
+            customRestBetweenRoundsDuration: draft.customRestBetweenRounds
         )
         context.insert(plan)
         rebuildRounds(of: plan, from: draft)
+        rebuildCustomIntervals(of: plan, from: draft, in: context)
         rebuildReminders(of: plan, from: draft, in: context)
         syncReminderNotifications(in: context)
         return plan
@@ -28,9 +32,12 @@ enum WorkoutRepository {
 
     static func update(_ plan: WorkoutPlan, with draft: WorkoutDraft, in context: ModelContext) {
         plan.name = draft.trimmedName
+        plan.usesCustomIntervals = draft.usesCustomIntervals
         plan.workDuration = draft.workDuration
         plan.restBetweenSetsDuration = draft.restBetweenSets
         plan.restBetweenRoundsDuration = draft.restBetweenRounds
+        plan.customNumberOfRounds = draft.customNumberOfRounds
+        plan.customRestBetweenRoundsDuration = draft.customRestBetweenRounds
 
         for round in plan.rounds {
             context.delete(round)
@@ -38,6 +45,7 @@ enum WorkoutRepository {
         plan.rounds = []
 
         rebuildRounds(of: plan, from: draft)
+        rebuildCustomIntervals(of: plan, from: draft, in: context)
         rebuildReminders(of: plan, from: draft, in: context)
         syncReminderNotifications(in: context)
     }
@@ -63,6 +71,19 @@ enum WorkoutRepository {
         }
     }
 
+    /// Always rebuilds the Custom Intervals list from the draft, regardless
+    /// of which configuration is currently active — Structured and Custom
+    /// Intervals are independent and neither is ever cleared because of the
+    /// other's mode.
+    private static func rebuildCustomIntervals(of plan: WorkoutPlan, from draft: WorkoutDraft, in context: ModelContext) {
+        for interval in plan.customIntervals {
+            context.delete(interval)
+        }
+        plan.customIntervals = draft.normalizedCustomIntervals.enumerated().map { index, interval in
+            WorkoutCustomInterval(index: index, kind: interval.kind.rawValue, name: interval.name, duration: interval.duration, plan: plan)
+        }
+    }
+
     /// Fire-and-forget: re-syncs every workout's scheduled local
     /// notifications against the shared app-wide budget. A change to one
     /// plan's reminders can shift how much of that budget every other plan
@@ -74,6 +95,9 @@ enum WorkoutRepository {
         }
     }
 
+    /// Always rebuilds this plan's `WorkoutRound`/`WorkoutSet` children from
+    /// the draft's Structured fields, regardless of which configuration is
+    /// currently active — see `rebuildCustomIntervals`.
     private static func rebuildRounds(of plan: WorkoutPlan, from draft: WorkoutDraft) {
         let names = draft.normalizedExerciseNames
         var rounds: [WorkoutRound] = []
@@ -93,6 +117,23 @@ enum WorkoutRepository {
 
 extension WorkoutPlan {
     var blueprint: WorkoutBlueprint {
+        if usesCustomIntervals {
+            let intervals = orderedCustomIntervals.map { interval in
+                CustomInterval(
+                    kind: interval.kind == CustomIntervalKind.rest.rawValue ? .rest : .work,
+                    name: interval.name,
+                    duration: interval.duration
+                )
+            }
+            return WorkoutBlueprint(
+                rounds: [],
+                workDuration: workDuration,
+                restBetweenSetsDuration: restBetweenSetsDuration,
+                restBetweenRoundsDuration: customRestBetweenRoundsDuration,
+                customIntervals: intervals,
+                customRoundCount: customNumberOfRounds
+            )
+        }
         let rounds = orderedRounds.map { round in
             round.orderedSets.map(\.exerciseName)
         }
@@ -108,6 +149,17 @@ extension WorkoutPlan {
         WorkoutBuilder.totalDuration(for: blueprint, warmupDuration: warmupDuration, cooldownDuration: cooldownDuration)
     }
 
-    var roundCount: Int { rounds.count }
-    var setCount: Int { orderedRounds.first?.sets.count ?? 0 }
+    /// Structured plans count their actual `WorkoutRound` children; Custom
+    /// Intervals plans have none, so they read the explicit
+    /// `customNumberOfRounds` field instead.
+    var roundCount: Int { usesCustomIntervals ? customNumberOfRounds : rounds.count }
+
+    /// Number of exercises per round: Structured plans count their sets;
+    /// Custom Intervals plans count only their work entries (rest entries
+    /// aren't "exercises").
+    var setCount: Int {
+        usesCustomIntervals
+            ? orderedCustomIntervals.filter { $0.kind == CustomIntervalKind.work.rawValue }.count
+            : (orderedRounds.first?.sets.count ?? 0)
+    }
 }

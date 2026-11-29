@@ -19,8 +19,29 @@ struct WorkoutBlueprint: Identifiable {
     var workDuration: TimeInterval
     var restBetweenSetsDuration: TimeInterval
     var restBetweenRoundsDuration: TimeInterval
+    /// When set, each round plays this exact, explicitly-timed sequence
+    /// instead of the uniform grid built from `rounds`/`workDuration`/
+    /// `restBetweenSetsDuration` (which are ignored). `restBetweenRounds
+    /// Duration` still applies between repeats of it.
+    var customIntervals: [CustomInterval]?
+    var customRoundCount: Int = 1
 
-    var roundCount: Int { rounds.count }
+    var roundCount: Int { customIntervals != nil ? customRoundCount : rounds.count }
+}
+
+enum CustomIntervalKind: String, Equatable {
+    case work
+    case rest
+}
+
+/// One user-defined entry in a Custom Intervals workout: an explicitly timed
+/// work interval (with its own name) or rest interval, played back exactly
+/// as entered rather than expanded from a uniform duration.
+struct CustomInterval: Identifiable, Equatable {
+    let id = UUID()
+    var kind: CustomIntervalKind
+    var name: String
+    var duration: TimeInterval
 }
 
 enum SegmentPhase: Equatable {
@@ -56,12 +77,14 @@ enum WorkoutBuilder {
         var result: [WorkoutSegment] = []
         let roundCount = blueprint.roundCount
 
-        if warmupDuration > 0, let firstExercise = blueprint.rounds.first?.first {
+        let firstExerciseName = blueprint.customIntervals?.first(where: { $0.kind == .work })?.name ?? blueprint.rounds.first?.first
+
+        if warmupDuration > 0, let firstExerciseName {
             result.append(
                 WorkoutSegment(
                     phase: .rest,
                     title: "Get Ready",
-                    subtitle: "First: \(firstExercise)",
+                    subtitle: "First: \(firstExerciseName)",
                     duration: warmupDuration,
                     roundIndex: 0,
                     isFinalSegment: false,
@@ -70,35 +93,52 @@ enum WorkoutBuilder {
             )
         }
 
-        for (roundIndex, setNames) in blueprint.rounds.enumerated() {
-            let setCount = setNames.count
+        for roundIndex in 0..<roundCount {
             let isLastRound = roundIndex == roundCount - 1
 
-            for (setIndex, exerciseName) in setNames.enumerated() {
-                let isLastSetInRound = setIndex == setCount - 1
-                result.append(
-                    WorkoutSegment(
-                        phase: .work,
-                        title: exerciseName,
-                        subtitle: "Round \(roundIndex + 1) of \(roundCount) · Set \(setIndex + 1) of \(setCount)",
-                        duration: blueprint.workDuration,
-                        roundIndex: roundIndex,
-                        isFinalSegment: false
-                    )
-                )
-
-                if !isLastSetInRound, blueprint.restBetweenSetsDuration > 0 {
-                    let nextName = setNames[setIndex + 1]
+            if let customIntervals = blueprint.customIntervals {
+                for interval in customIntervals {
                     result.append(
                         WorkoutSegment(
-                            phase: .rest,
-                            title: "Rest",
-                            subtitle: "Next: \(nextName)",
-                            duration: blueprint.restBetweenSetsDuration,
+                            phase: interval.kind == .work ? .work : .rest,
+                            title: interval.kind == .work ? interval.name : "Rest",
+                            subtitle: "Round \(roundIndex + 1) of \(roundCount)",
+                            duration: interval.duration,
                             roundIndex: roundIndex,
                             isFinalSegment: false
                         )
                     )
+                }
+            } else {
+                let setNames = blueprint.rounds[roundIndex]
+                let setCount = setNames.count
+
+                for (setIndex, exerciseName) in setNames.enumerated() {
+                    let isLastSetInRound = setIndex == setCount - 1
+                    result.append(
+                        WorkoutSegment(
+                            phase: .work,
+                            title: exerciseName,
+                            subtitle: "Round \(roundIndex + 1) of \(roundCount) · Set \(setIndex + 1) of \(setCount)",
+                            duration: blueprint.workDuration,
+                            roundIndex: roundIndex,
+                            isFinalSegment: false
+                        )
+                    )
+
+                    if !isLastSetInRound, blueprint.restBetweenSetsDuration > 0 {
+                        let nextName = setNames[setIndex + 1]
+                        result.append(
+                            WorkoutSegment(
+                                phase: .rest,
+                                title: "Rest",
+                                subtitle: "Next: \(nextName)",
+                                duration: blueprint.restBetweenSetsDuration,
+                                roundIndex: roundIndex,
+                                isFinalSegment: false
+                            )
+                        )
+                    }
                 }
             }
 

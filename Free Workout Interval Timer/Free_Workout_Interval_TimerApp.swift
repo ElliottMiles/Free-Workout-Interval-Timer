@@ -15,6 +15,7 @@ struct Free_Workout_Interval_TimerApp: App {
             WorkoutPlan.self,
             WorkoutRound.self,
             WorkoutSet.self,
+            WorkoutCustomInterval.self,
             WorkoutReminder.self,
         ])
         let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)

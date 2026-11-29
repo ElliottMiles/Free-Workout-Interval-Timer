@@ -12,8 +12,15 @@ private enum TimingSheet: Identifiable, Hashable {
     case workTime
     case restBetweenSets
     case restBetweenRounds
+    case customRestBetweenRounds
 
     var id: Self { self }
+}
+
+private struct IntervalDurationTarget: Identifiable {
+    let index: Int
+    let kind: CustomIntervalKind
+    var id: Int { index }
 }
 
 struct WorkoutSetupView: View {
@@ -36,6 +43,10 @@ struct WorkoutSetupView: View {
     @State private var exerciseDragOriginY: CGFloat?
     @State private var activeReminderDay: Weekday?
     @State private var notificationAuthorizationStatus: UNAuthorizationStatus = .notDetermined
+    @State private var draggingIntervalIndex: Int?
+    @State private var intervalRowFrames: [Int: CGRect] = [:]
+    @State private var intervalDragOriginY: CGFloat?
+    @State private var activeIntervalTarget: IntervalDurationTarget?
     @FocusState private var isTextFieldFocused: Bool
 
     private var workoutSegments: [WorkoutSegment] {
@@ -67,195 +78,23 @@ struct WorkoutSetupView: View {
                         .tint(AppTheme.flare)
                         .themedCard()
 
-                    sectionLabel("Structure").padding(.top, 8)
-                    VStack(spacing: 14) {
-                        Stepper(value: $draft.numberOfSets, in: WorkoutDraft.setsRange) {
-                            HStack {
-                                Text("Exercises")
-                                    .font(.system(.body, design: .rounded).weight(.semibold))
-                                    .foregroundStyle(AppTheme.textPrimary)
-                                Spacer()
-                                ValueChip(text: "\(draft.numberOfSets)")
-                            }
-                        }
-                        .onChange(of: draft.numberOfSets) {
-                            draft.syncExerciseNamesCount()
-                            isTextFieldFocused = false
-                        }
-
-                        Rectangle().fill(AppTheme.divider).frame(height: 1)
-
-                        Stepper(value: $draft.numberOfRounds, in: WorkoutDraft.roundsRange) {
-                            HStack {
-                                Text("Rounds")
-                                    .font(.system(.body, design: .rounded).weight(.semibold))
-                                    .foregroundStyle(AppTheme.textPrimary)
-                                Spacer()
-                                ValueChip(text: "\(draft.numberOfRounds)")
-                            }
-                        }
-                        .onChange(of: draft.numberOfRounds) {
-                            isTextFieldFocused = false
-                        }
+                    sectionLabel("Mode").padding(.top, 8)
+                    Picker("Mode", selection: customIntervalsModeBinding) {
+                        Text("Structured").tag(false)
+                        Text("Custom Intervals").tag(true)
                     }
+                    .pickerStyle(.segmented)
                     .tint(AppTheme.flare)
-                    .themedCard()
 
-                    Text("\(draft.numberOfSets * draft.numberOfRounds) total exercises")
-                        .font(.footnote)
-                        .foregroundStyle(AppTheme.textSecondary)
-                        .padding(.horizontal, 4)
-
-                    sectionLabel("Timing").padding(.top, 8)
-                    VStack(spacing: 14) {
-                        DurationRow(label: "Work Time", duration: draft.workDuration) {
-                            isTextFieldFocused = false
-                            activeSheet = .workTime
-                        }
-                        Rectangle().fill(AppTheme.divider).frame(height: 1)
-                        DurationRow(label: "Rest Between Sets", duration: draft.restBetweenSets) {
-                            isTextFieldFocused = false
-                            activeSheet = .restBetweenSets
-                        }
-                        if draft.numberOfRounds > 1 {
-                            Rectangle().fill(AppTheme.divider).frame(height: 1)
-                            DurationRow(label: "Rest Between Rounds", duration: draft.restBetweenRounds) {
-                                isTextFieldFocused = false
-                                activeSheet = .restBetweenRounds
-                            }
-                        }
-                    }
-                    .themedCard()
-
-                    sectionLabel("Exercises").padding(.top, 8)
-                    VStack(spacing: 14) {
-                        ForEach(draft.exerciseNames.indices, id: \.self) { index in
-                            if index > 0 {
-                                Rectangle().fill(AppTheme.divider).frame(height: 1)
-                            }
-                            HStack(spacing: 12) {
-                                Image(systemName: "line.3.horizontal")
-                                    .foregroundStyle(AppTheme.textFaint)
-                                    .frame(width: 24, height: 24)
-                                    .contentShape(Rectangle())
-                                    .background(
-                                        GeometryReader { geo in
-                                            Color.clear.preference(
-                                                key: ExerciseRowFramePreferenceKey.self,
-                                                value: [index: geo.frame(in: .named("exercisesList"))]
-                                            )
-                                        }
-                                    )
-                                    .gesture(exerciseDragGesture(for: index))
-
-                                TextField(
-                                    "",
-                                    text: $draft.exerciseNames[index],
-                                    prompt: Text("Set \(index + 1)").foregroundStyle(AppTheme.textFaint)
-                                )
-                                .focused($isTextFieldFocused)
-                                .font(.system(.body, design: .rounded).weight(.semibold))
-                                .foregroundStyle(AppTheme.textPrimary)
-                                .tint(AppTheme.flare)
-
-                                Button {
-                                    isTextFieldFocused = false
-                                    draggingExerciseIndex = nil
-                                    draft.deleteExercise(at: index)
-                                } label: {
-                                    Image(systemName: "minus.circle.fill")
-                                        .foregroundStyle(draft.exerciseNames.count > 1 ? AppTheme.flare : AppTheme.textFaint)
-                                }
-                                .buttonStyle(.plain)
-                                .disabled(draft.exerciseNames.count <= 1)
-                            }
-                            .opacity(draggingExerciseIndex == index ? 0.5 : 1)
-                        }
-                    }
-                    .themedCard()
-                    .coordinateSpace(name: "exercisesList")
-                    .onPreferenceChange(ExerciseRowFramePreferenceKey.self) { exerciseRowFrames = $0 }
-                    Text("Edit the name of each set here. Drag the handle to reorder, or tap − to delete.")
-                        .font(.footnote)
-                        .foregroundStyle(AppTheme.textSecondary)
-                        .padding(.horizontal, 4)
-
-                    DisclosureGroup(isExpanded: $isBreakdownExpanded) {
-                        VStack(spacing: 10) {
-                            ForEach(Array(workoutSegments.enumerated()), id: \.offset) { _, segment in
-                                HStack(spacing: 10) {
-                                    Circle()
-                                        .fill(segment.phase == .work ? AppTheme.flare : AppTheme.volt)
-                                        .frame(width: 8, height: 8)
-                                    Text(segment.title)
-                                        .font(.system(.subheadline, design: .rounded).weight(.medium))
-                                        .foregroundStyle(AppTheme.textPrimary)
-                                    Spacer()
-                                    Text(segment.duration.minutesSecondsString)
-                                        .font(.subheadline)
-                                        .monospacedDigit()
-                                        .foregroundStyle(AppTheme.textSecondary)
-                                }
-                            }
-                        }
-                        .padding(.top, 12)
-                    } label: {
-                        HStack {
-                            Text("Total Workout Time")
-                                .font(.system(.body, design: .rounded).weight(.semibold))
-                                .foregroundStyle(AppTheme.textPrimary)
-                            Spacer()
-                            ValueChip(text: totalWorkoutDuration.exactDurationString)
-                        }
-                    }
-                    .tint(AppTheme.textPrimary)
-                    .themedCard()
-                    .padding(.top, 8)
-
-                    sectionLabel("Reminders").padding(.top, 8)
-                    VStack(spacing: 14) {
-                        ForEach(Weekday.allCases) { day in
-                            if day != .sunday {
-                                Rectangle().fill(AppTheme.divider).frame(height: 1)
-                            }
-                            HStack(spacing: 12) {
-                                Text(day.name)
-                                    .font(.system(.body, design: .rounded).weight(.semibold))
-                                    .foregroundStyle(AppTheme.textPrimary)
-
-                                Spacer()
-
-                                if let time = draft.reminders[day.rawValue] {
-                                    Button {
-                                        isTextFieldFocused = false
-                                        activeReminderDay = day
-                                    } label: {
-                                        HStack(spacing: 6) {
-                                            ValueChip(text: time.displayString)
-                                            Image(systemName: "chevron.right")
-                                                .font(.caption.weight(.bold))
-                                                .foregroundStyle(AppTheme.textFaint)
-                                        }
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-
-                                Toggle("", isOn: reminderEnabledBinding(for: day))
-                                    .labelsHidden()
-                                    .tint(AppTheme.flare)
-                            }
-                        }
-                    }
-                    .themedCard()
-
-                    if notificationAuthorizationStatus == .denied {
-                        notificationsOffBanner
+                    if draft.usesCustomIntervals {
+                        customIntervalsSections
+                    } else {
+                        structuredSections
                     }
 
-                    Text("Pick any days you'd like a nudge to work out. Tap the time to change it.")
-                        .font(.footnote)
-                        .foregroundStyle(AppTheme.textSecondary)
-                        .padding(.horizontal, 4)
+                    totalWorkoutTimeSection
+
+                    remindersSection
                 }
                 .padding()
                 .padding(.bottom, 90)
@@ -278,10 +117,19 @@ struct WorkoutSetupView: View {
                 DurationPickerSheet(title: "Rest Between Sets", duration: $draft.restBetweenSets, minuteRange: 0...5)
             case .restBetweenRounds:
                 DurationPickerSheet(title: "Rest Between Rounds", duration: $draft.restBetweenRounds, minuteRange: 0...10)
+            case .customRestBetweenRounds:
+                DurationPickerSheet(title: "Rest Between Rounds", duration: $draft.customRestBetweenRounds, minuteRange: 0...10)
             }
         }
         .sheet(item: $activeReminderDay) { day in
             ReminderTimePickerSheet(title: "\(day.name) Reminder", time: reminderTimeBinding(for: day))
+        }
+        .sheet(item: $activeIntervalTarget) { target in
+            DurationPickerSheet(
+                title: target.kind == .work ? "Interval Duration" : "Rest Duration",
+                duration: intervalDurationBinding(for: target.index),
+                minuteRange: 0...15
+            )
         }
         .task {
             await refreshNotificationAuthorizationStatus()
@@ -300,6 +148,425 @@ struct WorkoutSetupView: View {
             autosaveTask?.cancel()
             performSave()
         }
+    }
+
+    // MARK: - Structured mode
+
+    @ViewBuilder
+    private var structuredSections: some View {
+        sectionLabel("Structure").padding(.top, 8)
+        VStack(spacing: 14) {
+            Stepper(value: $draft.numberOfSets, in: WorkoutDraft.setsRange) {
+                HStack {
+                    Text("Exercises")
+                        .font(.system(.body, design: .rounded).weight(.semibold))
+                        .foregroundStyle(AppTheme.textPrimary)
+                    Spacer()
+                    ValueChip(text: "\(draft.numberOfSets)")
+                }
+            }
+            .onChange(of: draft.numberOfSets) {
+                draft.syncExerciseNamesCount()
+                isTextFieldFocused = false
+            }
+
+            Rectangle().fill(AppTheme.divider).frame(height: 1)
+
+            Stepper(value: $draft.numberOfRounds, in: WorkoutDraft.roundsRange) {
+                HStack {
+                    Text("Rounds")
+                        .font(.system(.body, design: .rounded).weight(.semibold))
+                        .foregroundStyle(AppTheme.textPrimary)
+                    Spacer()
+                    ValueChip(text: "\(draft.numberOfRounds)")
+                }
+            }
+            .onChange(of: draft.numberOfRounds) {
+                isTextFieldFocused = false
+            }
+        }
+        .tint(AppTheme.flare)
+        .themedCard()
+
+        Text("\(draft.numberOfSets * draft.numberOfRounds) total exercises")
+            .font(.footnote)
+            .foregroundStyle(AppTheme.textSecondary)
+            .padding(.horizontal, 4)
+
+        sectionLabel("Timing").padding(.top, 8)
+        VStack(spacing: 14) {
+            DurationRow(label: "Work Time", duration: draft.workDuration) {
+                isTextFieldFocused = false
+                activeSheet = .workTime
+            }
+            Rectangle().fill(AppTheme.divider).frame(height: 1)
+            DurationRow(label: "Rest Between Sets", duration: draft.restBetweenSets) {
+                isTextFieldFocused = false
+                activeSheet = .restBetweenSets
+            }
+            if draft.numberOfRounds > 1 {
+                Rectangle().fill(AppTheme.divider).frame(height: 1)
+                DurationRow(label: "Rest Between Rounds", duration: draft.restBetweenRounds) {
+                    isTextFieldFocused = false
+                    activeSheet = .restBetweenRounds
+                }
+            }
+        }
+        .themedCard()
+
+        sectionLabel("Exercises").padding(.top, 8)
+        VStack(spacing: 14) {
+            ForEach(draft.exerciseNames.indices, id: \.self) { index in
+                if index > 0 {
+                    Rectangle().fill(AppTheme.divider).frame(height: 1)
+                }
+                HStack(spacing: 12) {
+                    Image(systemName: "line.3.horizontal")
+                        .foregroundStyle(AppTheme.textFaint)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                        .background(
+                            GeometryReader { geo in
+                                Color.clear.preference(
+                                    key: ExerciseRowFramePreferenceKey.self,
+                                    value: [index: geo.frame(in: .named("exercisesList"))]
+                                )
+                            }
+                        )
+                        .gesture(exerciseDragGesture(for: index))
+
+                    TextField(
+                        "",
+                        text: $draft.exerciseNames[index],
+                        prompt: Text("Set \(index + 1)").foregroundStyle(AppTheme.textFaint)
+                    )
+                    .focused($isTextFieldFocused)
+                    .font(.system(.body, design: .rounded).weight(.semibold))
+                    .foregroundStyle(AppTheme.textPrimary)
+                    .tint(AppTheme.flare)
+
+                    Button {
+                        isTextFieldFocused = false
+                        draggingExerciseIndex = nil
+                        draft.deleteExercise(at: index)
+                    } label: {
+                        Image(systemName: "minus.circle.fill")
+                            .foregroundStyle(draft.exerciseNames.count > 1 ? AppTheme.flare : AppTheme.textFaint)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(draft.exerciseNames.count <= 1)
+                }
+                .opacity(draggingExerciseIndex == index ? 0.5 : 1)
+            }
+        }
+        .themedCard()
+        .coordinateSpace(name: "exercisesList")
+        .onPreferenceChange(ExerciseRowFramePreferenceKey.self) { exerciseRowFrames = $0 }
+        Text("Edit the name of each set here. Drag the handle to reorder, or tap − to delete.")
+            .font(.footnote)
+            .foregroundStyle(AppTheme.textSecondary)
+            .padding(.horizontal, 4)
+    }
+
+    /// A plain SwiftUI gesture (rather than the system onDrag/onDrop
+    /// machinery) so `.onEnded` is guaranteed to fire the instant the finger
+    /// lifts, regardless of where — no dependence on hitting a drop target,
+    /// so the dimmed "dragging" state can never get stuck.
+    private func exerciseDragGesture(for index: Int) -> some Gesture {
+        DragGesture(minimumDistance: 4, coordinateSpace: .named("exercisesList"))
+            .onChanged { value in
+                if draggingExerciseIndex == nil {
+                    isTextFieldFocused = false
+                    draggingExerciseIndex = index
+                    exerciseDragOriginY = exerciseRowFrames[index]?.midY
+                }
+                guard let sourceIndex = draggingExerciseIndex,
+                      let originY = exerciseDragOriginY else { return }
+
+                let currentY = originY + value.translation.height
+                if let targetIndex = exerciseRowFrames.first(where: { $0.value.minY <= currentY && currentY <= $0.value.maxY })?.key,
+                   targetIndex != sourceIndex {
+                    draft.exerciseNames.move(
+                        fromOffsets: IndexSet(integer: sourceIndex),
+                        toOffset: targetIndex > sourceIndex ? targetIndex + 1 : targetIndex
+                    )
+                    draggingExerciseIndex = targetIndex
+                }
+            }
+            .onEnded { _ in
+                draggingExerciseIndex = nil
+                exerciseDragOriginY = nil
+            }
+    }
+
+    // MARK: - Custom Intervals mode
+
+    private var customIntervalsModeBinding: Binding<Bool> {
+        Binding(
+            get: { draft.usesCustomIntervals },
+            set: { newValue in
+                isTextFieldFocused = false
+                if newValue {
+                    draft.seedCustomIntervalsFromSimpleStructureIfNeeded()
+                }
+                // Structured and Custom Intervals are independent
+                // configurations that are both always kept up to date, so
+                // switching is never destructive and needs no confirmation.
+                draft.usesCustomIntervals = newValue
+            }
+        )
+    }
+
+    @ViewBuilder
+    private var customIntervalsSections: some View {
+        sectionLabel("Rounds").padding(.top, 8)
+        VStack(spacing: 14) {
+            Stepper(value: $draft.customNumberOfRounds, in: WorkoutDraft.roundsRange) {
+                HStack {
+                    Text("Rounds")
+                        .font(.system(.body, design: .rounded).weight(.semibold))
+                        .foregroundStyle(AppTheme.textPrimary)
+                    Spacer()
+                    ValueChip(text: "\(draft.customNumberOfRounds)")
+                }
+            }
+            .onChange(of: draft.customNumberOfRounds) {
+                isTextFieldFocused = false
+            }
+
+            if draft.customNumberOfRounds > 1 {
+                Rectangle().fill(AppTheme.divider).frame(height: 1)
+                DurationRow(label: "Rest Between Rounds", duration: draft.customRestBetweenRounds) {
+                    isTextFieldFocused = false
+                    activeSheet = .customRestBetweenRounds
+                }
+            }
+        }
+        .tint(AppTheme.flare)
+        .themedCard()
+
+        sectionLabel("Intervals").padding(.top, 8)
+        VStack(spacing: 14) {
+            ForEach(draft.customIntervals.indices, id: \.self) { index in
+                if index > 0 {
+                    Rectangle().fill(AppTheme.divider).frame(height: 1)
+                }
+                customIntervalRow(at: index)
+            }
+        }
+        .themedCard()
+        .coordinateSpace(name: "customIntervalsList")
+        .onPreferenceChange(CustomIntervalRowFramePreferenceKey.self) { intervalRowFrames = $0 }
+
+        HStack(spacing: 20) {
+            Button {
+                isTextFieldFocused = false
+                draft.customIntervals.append(CustomInterval(kind: .work, name: "", duration: 30))
+            } label: {
+                Label("Exercise", systemImage: "plus.circle.fill")
+                    .font(.system(.subheadline, design: .rounded).weight(.bold))
+            }
+            .foregroundStyle(AppTheme.flare)
+
+            Button {
+                isTextFieldFocused = false
+                draft.customIntervals.append(CustomInterval(kind: .rest, name: "", duration: 15))
+            } label: {
+                Label("Rest", systemImage: "plus.circle.fill")
+                    .font(.system(.subheadline, design: .rounded).weight(.bold))
+            }
+            .foregroundStyle(AppTheme.volt)
+
+            Spacer()
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 4)
+
+        Text("Each interval plays with its own exact duration — nothing is auto-inserted between them. Drag the handle to reorder.")
+            .font(.footnote)
+            .foregroundStyle(AppTheme.textSecondary)
+            .padding(.horizontal, 4)
+    }
+
+    @ViewBuilder
+    private func customIntervalRow(at index: Int) -> some View {
+        let interval = draft.customIntervals[index]
+        HStack(spacing: 12) {
+            Image(systemName: "line.3.horizontal")
+                .foregroundStyle(AppTheme.textFaint)
+                .frame(width: 24, height: 24)
+                .contentShape(Rectangle())
+                .background(
+                    GeometryReader { geo in
+                        Color.clear.preference(
+                            key: CustomIntervalRowFramePreferenceKey.self,
+                            value: [index: geo.frame(in: .named("customIntervalsList"))]
+                        )
+                    }
+                )
+                .gesture(customIntervalDragGesture(for: index))
+
+            if interval.kind == .work {
+                TextField(
+                    "",
+                    text: $draft.customIntervals[index].name,
+                    prompt: Text("Interval \(index + 1)").foregroundStyle(AppTheme.textFaint)
+                )
+                .focused($isTextFieldFocused)
+                .font(.system(.body, design: .rounded).weight(.semibold))
+                .foregroundStyle(AppTheme.textPrimary)
+                .tint(AppTheme.flare)
+            } else {
+                Text("Rest")
+                    .font(.system(.body, design: .rounded).weight(.semibold))
+                    .foregroundStyle(AppTheme.textSecondary)
+                Spacer()
+            }
+
+            Button {
+                isTextFieldFocused = false
+                activeIntervalTarget = IntervalDurationTarget(index: index, kind: interval.kind)
+            } label: {
+                ValueChip(text: interval.duration.minutesSecondsString)
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                isTextFieldFocused = false
+                draggingIntervalIndex = nil
+                draft.customIntervals.remove(at: index)
+            } label: {
+                Image(systemName: "minus.circle.fill")
+                    .foregroundStyle(draft.customIntervals.count > 1 ? AppTheme.flare : AppTheme.textFaint)
+            }
+            .buttonStyle(.plain)
+            .disabled(draft.customIntervals.count <= 1)
+        }
+        .opacity(draggingIntervalIndex == index ? 0.5 : 1)
+    }
+
+    private func intervalDurationBinding(for index: Int) -> Binding<TimeInterval> {
+        Binding(
+            get: { draft.customIntervals.indices.contains(index) ? draft.customIntervals[index].duration : 0 },
+            set: { newValue in
+                guard draft.customIntervals.indices.contains(index) else { return }
+                draft.customIntervals[index].duration = newValue
+            }
+        )
+    }
+
+    /// Same approach as `exerciseDragGesture`, applied to the custom
+    /// intervals list.
+    private func customIntervalDragGesture(for index: Int) -> some Gesture {
+        DragGesture(minimumDistance: 4, coordinateSpace: .named("customIntervalsList"))
+            .onChanged { value in
+                if draggingIntervalIndex == nil {
+                    isTextFieldFocused = false
+                    draggingIntervalIndex = index
+                    intervalDragOriginY = intervalRowFrames[index]?.midY
+                }
+                guard let sourceIndex = draggingIntervalIndex,
+                      let originY = intervalDragOriginY else { return }
+
+                let currentY = originY + value.translation.height
+                if let targetIndex = intervalRowFrames.first(where: { $0.value.minY <= currentY && currentY <= $0.value.maxY })?.key,
+                   targetIndex != sourceIndex {
+                    draft.customIntervals.move(
+                        fromOffsets: IndexSet(integer: sourceIndex),
+                        toOffset: targetIndex > sourceIndex ? targetIndex + 1 : targetIndex
+                    )
+                    draggingIntervalIndex = targetIndex
+                }
+            }
+            .onEnded { _ in
+                draggingIntervalIndex = nil
+                intervalDragOriginY = nil
+            }
+    }
+
+    // MARK: - Shared sections
+
+    @ViewBuilder
+    private var totalWorkoutTimeSection: some View {
+        DisclosureGroup(isExpanded: $isBreakdownExpanded) {
+            VStack(spacing: 10) {
+                ForEach(Array(workoutSegments.enumerated()), id: \.offset) { _, segment in
+                    HStack(spacing: 10) {
+                        Circle()
+                            .fill(segment.phase == .work ? AppTheme.flare : AppTheme.volt)
+                            .frame(width: 8, height: 8)
+                        Text(segment.title)
+                            .font(.system(.subheadline, design: .rounded).weight(.medium))
+                            .foregroundStyle(AppTheme.textPrimary)
+                        Spacer()
+                        Text(segment.duration.minutesSecondsString)
+                            .font(.subheadline)
+                            .monospacedDigit()
+                            .foregroundStyle(AppTheme.textSecondary)
+                    }
+                }
+            }
+            .padding(.top, 12)
+        } label: {
+            HStack {
+                Text("Total Workout Time")
+                    .font(.system(.body, design: .rounded).weight(.semibold))
+                    .foregroundStyle(AppTheme.textPrimary)
+                Spacer()
+                ValueChip(text: totalWorkoutDuration.exactDurationString)
+            }
+        }
+        .tint(AppTheme.textPrimary)
+        .themedCard()
+        .padding(.top, 8)
+    }
+
+    @ViewBuilder
+    private var remindersSection: some View {
+        sectionLabel("Reminders").padding(.top, 8)
+        VStack(spacing: 14) {
+            ForEach(Weekday.allCases) { day in
+                if day != .sunday {
+                    Rectangle().fill(AppTheme.divider).frame(height: 1)
+                }
+                HStack(spacing: 12) {
+                    Text(day.name)
+                        .font(.system(.body, design: .rounded).weight(.semibold))
+                        .foregroundStyle(AppTheme.textPrimary)
+
+                    Spacer()
+
+                    if let time = draft.reminders[day.rawValue] {
+                        Button {
+                            isTextFieldFocused = false
+                            activeReminderDay = day
+                        } label: {
+                            HStack(spacing: 6) {
+                                ValueChip(text: time.displayString)
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(AppTheme.textFaint)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    Toggle("", isOn: reminderEnabledBinding(for: day))
+                        .labelsHidden()
+                        .tint(AppTheme.flare)
+                }
+            }
+        }
+        .themedCard()
+
+        if notificationAuthorizationStatus == .denied {
+            notificationsOffBanner
+        }
+
+        Text("Pick any days you'd like a nudge to work out. Tap the time to change it.")
+            .font(.footnote)
+            .foregroundStyle(AppTheme.textSecondary)
+            .padding(.horizontal, 4)
     }
 
     private var notificationsOffBanner: some View {
@@ -363,45 +630,6 @@ struct WorkoutSetupView: View {
         UIApplication.shared.open(url)
     }
 
-    /// A plain SwiftUI gesture (rather than the system onDrag/onDrop
-    /// machinery) so `.onEnded` is guaranteed to fire the instant the finger
-    /// lifts, regardless of where — no dependence on hitting a drop target,
-    /// so the dimmed "dragging" state can never get stuck.
-    private func exerciseDragGesture(for index: Int) -> some Gesture {
-        DragGesture(minimumDistance: 4, coordinateSpace: .named("exercisesList"))
-            .onChanged { value in
-                if draggingExerciseIndex == nil {
-                    isTextFieldFocused = false
-                    draggingExerciseIndex = index
-                    exerciseDragOriginY = exerciseRowFrames[index]?.midY
-                }
-                guard let sourceIndex = draggingExerciseIndex,
-                      let originY = exerciseDragOriginY else { return }
-
-                // originY is captured once, at the start of this drag, and
-                // never moves — value.translation is always relative to that
-                // same starting touch point, so this is the finger's true
-                // current position regardless of how many swaps have
-                // happened so far. Recomputing the origin from the row's
-                // post-swap slot on every change (the previous bug) double-
-                // counts the translation and cascades the item to one end
-                // of the list almost instantly.
-                let currentY = originY + value.translation.height
-                if let targetIndex = exerciseRowFrames.first(where: { $0.value.minY <= currentY && currentY <= $0.value.maxY })?.key,
-                   targetIndex != sourceIndex {
-                    draft.exerciseNames.move(
-                        fromOffsets: IndexSet(integer: sourceIndex),
-                        toOffset: targetIndex > sourceIndex ? targetIndex + 1 : targetIndex
-                    )
-                    draggingExerciseIndex = targetIndex
-                }
-            }
-            .onEnded { _ in
-                draggingExerciseIndex = nil
-                exerciseDragOriginY = nil
-            }
-    }
-
     private func sectionLabel(_ text: String) -> some View {
         Text(text.uppercased())
             .font(.system(.caption, design: .rounded).weight(.bold))
@@ -443,6 +671,14 @@ struct WorkoutSetupView: View {
 }
 
 private struct ExerciseRowFramePreferenceKey: PreferenceKey {
+    static var defaultValue: [Int: CGRect] = [:]
+
+    static func reduce(value: inout [Int: CGRect], nextValue: () -> [Int: CGRect]) {
+        value.merge(nextValue()) { _, new in new }
+    }
+}
+
+private struct CustomIntervalRowFramePreferenceKey: PreferenceKey {
     static var defaultValue: [Int: CGRect] = [:]
 
     static func reduce(value: inout [Int: CGRect], nextValue: () -> [Int: CGRect]) {
