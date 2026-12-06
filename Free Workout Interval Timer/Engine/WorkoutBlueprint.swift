@@ -29,7 +29,7 @@ struct WorkoutBlueprint: Identifiable {
     var roundCount: Int { customIntervals != nil ? customRoundCount : rounds.count }
 }
 
-enum CustomIntervalKind: String, Equatable {
+enum CustomIntervalKind: String, Codable, Equatable {
     case work
     case rest
 }

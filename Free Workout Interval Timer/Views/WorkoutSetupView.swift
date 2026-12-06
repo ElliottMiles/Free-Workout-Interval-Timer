@@ -31,6 +31,12 @@ struct WorkoutSetupView: View {
     @AppStorage(AppSettingsKeys.cooldownDuration) private var cooldownDuration = AppSettingsDefaults.cooldownDuration
 
     let existingPlan: WorkoutPlan?
+    /// Called instead of relying on the system back button's default
+    /// "pop one level" behavior — always returns to the workouts list
+    /// directly, however many Edit Workout screens happen to currently be
+    /// stacked (e.g. one already open when a shared link gets imported on
+    /// top of it). Defaults to a no-op so previews don't need to supply one.
+    var onReturnToRoot: () -> Void = {}
 
     @State private var draft: WorkoutDraft
     @State private var persistedPlan: WorkoutPlan?
@@ -47,6 +53,9 @@ struct WorkoutSetupView: View {
     @State private var intervalRowFrames: [Int: CGRect] = [:]
     @State private var intervalDragOriginY: CGFloat?
     @State private var activeIntervalTarget: IntervalDurationTarget?
+    @State private var showingDeleteConfirmation = false
+    @State private var isDeleted = false
+    @State private var shareErrorMessage: String?
     @FocusState private var isTextFieldFocused: Bool
 
     private var workoutSegments: [WorkoutSegment] {
@@ -58,8 +67,9 @@ struct WorkoutSetupView: View {
     }
 
     @MainActor
-    init(existingPlan: WorkoutPlan?) {
+    init(existingPlan: WorkoutPlan?, onReturnToRoot: @escaping () -> Void = {}) {
         self.existingPlan = existingPlan
+        self.onReturnToRoot = onReturnToRoot
         _draft = State(initialValue: existingPlan.map(WorkoutDraft.init(plan:)) ?? WorkoutDraft())
         _persistedPlan = State(initialValue: existingPlan)
     }
@@ -95,6 +105,8 @@ struct WorkoutSetupView: View {
                     totalWorkoutTimeSection
 
                     remindersSection
+
+                    workoutActionsSection
                 }
                 .padding()
                 .padding(.bottom, 90)
@@ -103,6 +115,19 @@ struct WorkoutSetupView: View {
         }
         .navigationTitle(existingPlan == nil ? "New Workout" : "Edit Workout")
         .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(true)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarLeading) {
+                Button {
+                    isTextFieldFocused = false
+                    onReturnToRoot()
+                } label: {
+                    Image(systemName: "house.fill")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(AppTheme.flare)
+                }
+            }
+        }
         .safeAreaInset(edge: .bottom) {
             bottomBar
         }
@@ -146,8 +171,111 @@ struct WorkoutSetupView: View {
             // Flush immediately on exit instead of waiting out the debounce,
             // so navigating away right after a change never loses it.
             autosaveTask?.cancel()
+            guard !isDeleted else { return }
             performSave()
         }
+        .alert("Delete \"\(draft.trimmedName)\"?", isPresented: $showingDeleteConfirmation) {
+            Button("Delete", role: .destructive) {
+                deleteAndDismiss()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This can't be undone.")
+        }
+        .alert(
+            "Can't Share Workout",
+            isPresented: Binding(
+                get: { shareErrorMessage != nil },
+                set: { if !$0 { shareErrorMessage = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(shareErrorMessage ?? "")
+        }
+    }
+
+    // MARK: - Share / Delete
+
+    @ViewBuilder
+    private var workoutActionsSection: some View {
+        if persistedPlan != nil {
+            sectionLabel("Workout").padding(.top, 8)
+            VStack(spacing: 14) {
+                shareWorkoutRow
+
+                Rectangle().fill(AppTheme.divider).frame(height: 1)
+
+                Button {
+                    isTextFieldFocused = false
+                    showingDeleteConfirmation = true
+                } label: {
+                    HStack {
+                        Text("Delete Workout")
+                            .font(.system(.body, design: .rounded).weight(.semibold))
+                            .foregroundStyle(.red)
+                        Spacer()
+                        Image(systemName: "trash")
+                            .foregroundStyle(.red)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            .themedCard()
+        }
+    }
+
+    @ViewBuilder
+    private var shareWorkoutRow: some View {
+        switch WorkoutShareLink.result(for: draft.sharedPayload) {
+        case .success(let shareURL):
+            ShareLink(
+                item: shareURL,
+                subject: Text(draft.trimmedName),
+                message: Text("Check out my \"\(draft.trimmedName)\" workout!")
+            ) {
+                HStack {
+                    Text("Share Workout")
+                        .font(.system(.body, design: .rounded).weight(.semibold))
+                        .foregroundStyle(AppTheme.textPrimary)
+                    Spacer()
+                    Image(systemName: "square.and.arrow.up")
+                        .foregroundStyle(AppTheme.textSecondary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        case .failure(let error):
+            Button {
+                isTextFieldFocused = false
+                shareErrorMessage = error.localizedDescription
+            } label: {
+                HStack {
+                    Text("Share Workout")
+                        .font(.system(.body, design: .rounded).weight(.semibold))
+                        .foregroundStyle(AppTheme.textPrimary)
+                    Spacer()
+                    Image(systemName: "square.and.arrow.up")
+                        .foregroundStyle(AppTheme.textSecondary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func deleteAndDismiss() {
+        isDeleted = true
+        autosaveTask?.cancel()
+        if let persistedPlan {
+            WorkoutRepository.delete(persistedPlan, in: modelContext)
+        }
+        // Matches the home button, not a plain dismiss: if this screen was
+        // stacked on top of another Edit Workout screen (e.g. imported while
+        // one was already open), a plain dismiss would only pop back to
+        // that one rather than the list.
+        onReturnToRoot()
     }
 
     // MARK: - Structured mode

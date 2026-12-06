@@ -56,3 +56,7 @@ fastlane/test_output
 # Simulator / device build artifacts
 *.ipa
 *.xcarchive
+
+# Regenerate from cloudflare-pages/ when deploying — never commit it, so it
+# can't drift from the source files it's zipped from.
+cloudflare-pages-site.zip

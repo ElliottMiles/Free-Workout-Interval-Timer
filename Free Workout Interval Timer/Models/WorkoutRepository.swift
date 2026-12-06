@@ -62,6 +62,18 @@ enum WorkoutRepository {
         syncReminderNotifications(in: context)
     }
 
+    /// Appends " (2)", " (3)", etc. only as needed to make `baseName`
+    /// unique against `existingNames` — an already-unique name is returned
+    /// unchanged.
+    static func uniqueName(for baseName: String, avoiding existingNames: [String]) -> String {
+        guard existingNames.contains(baseName) else { return baseName }
+        var suffix = 2
+        while existingNames.contains("\(baseName) (\(suffix))") {
+            suffix += 1
+        }
+        return "\(baseName) (\(suffix))"
+    }
+
     private static func rebuildReminders(of plan: WorkoutPlan, from draft: WorkoutDraft, in context: ModelContext) {
         for reminder in plan.reminders {
             context.delete(reminder)

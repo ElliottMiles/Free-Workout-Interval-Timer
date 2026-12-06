@@ -13,9 +13,12 @@ struct SavedWorkoutsListView: View {
 
     @State private var showingSettings = false
     @State private var showingNewWorkout = false
+    @State private var importedPlan: WorkoutPlan?
+    @State private var importErrorMessage: String?
+    @State private var navigationPath = NavigationPath()
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $navigationPath) {
             List {
                 Section {
                     newWorkoutButton
@@ -45,10 +48,13 @@ struct SavedWorkoutsListView: View {
             .background(AppTheme.background.ignoresSafeArea())
             .navigationTitle("Workouts")
             .navigationDestination(for: WorkoutPlan.self) { plan in
-                WorkoutSetupView(existingPlan: plan)
+                WorkoutSetupView(existingPlan: plan, onReturnToRoot: resetToRoot)
             }
             .navigationDestination(isPresented: $showingNewWorkout) {
-                WorkoutSetupView(existingPlan: nil)
+                WorkoutSetupView(existingPlan: nil, onReturnToRoot: resetToRoot)
+            }
+            .navigationDestination(item: $importedPlan) { plan in
+                WorkoutSetupView(existingPlan: plan, onReturnToRoot: resetToRoot)
             }
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
@@ -77,6 +83,54 @@ struct SavedWorkoutsListView: View {
             if newPhase == .active {
                 Task { await ReminderScheduler.resyncAll(in: modelContext) }
             }
+        }
+        .onOpenURL { url in
+            // The custom-scheme fallback — the landing page's manual
+            // "Open in App" button, for whenever Universal Links haven't
+            // intercepted (app not installed yet, or the domain
+            // association isn't verified yet).
+            importWorkout(from: url)
+        }
+        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+            // The primary path: a Universal Link that iOS intercepted and
+            // handed straight to the app before any webpage ever loaded.
+            guard let url = activity.webpageURL else { return }
+            importWorkout(from: url)
+        }
+        .alert(
+            "Couldn't Import Workout",
+            isPresented: Binding(
+                get: { importErrorMessage != nil },
+                set: { if !$0 { importErrorMessage = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(importErrorMessage ?? "")
+        }
+    }
+
+    /// Clears every way an Edit Workout screen could currently be pushed —
+    /// regardless of whether it (or anything stacked above it) got there by
+    /// tapping a row, tapping New Workout, or importing a shared link —
+    /// dropping straight back to this list. Each Edit Workout screen that
+    /// gets torn down as a result still runs its own existing
+    /// autosave-on-disappear, so nothing in them gets lost; it's just
+    /// finally allowed to actually disappear instead of staying stacked.
+    private func resetToRoot() {
+        navigationPath = NavigationPath()
+        showingNewWorkout = false
+        importedPlan = nil
+    }
+
+    private func importWorkout(from url: URL) {
+        do {
+            let payload = try WorkoutShareLink.payload(from: url)
+            let uniqueName = WorkoutRepository.uniqueName(for: payload.name, avoiding: plans.map(\.name))
+            let draft = WorkoutDraft(sharedPayload: payload, name: uniqueName)
+            importedPlan = WorkoutRepository.createPlan(from: draft, sortOrder: nextSortOrder(), in: modelContext)
+        } catch {
+            importErrorMessage = error.localizedDescription
         }
     }
 
@@ -123,6 +177,7 @@ private struct WorkoutRow: View {
     @Environment(\.modelContext) private var modelContext
     @AppStorage(AppSettingsKeys.warmupDuration) private var warmupDuration = AppSettingsDefaults.warmupDuration
     @AppStorage(AppSettingsKeys.cooldownDuration) private var cooldownDuration = AppSettingsDefaults.cooldownDuration
+    @State private var shareErrorMessage: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -146,6 +201,36 @@ private struct WorkoutRow: View {
                 Label("Duplicate", systemImage: "plus.square.on.square")
             }
             .tint(AppTheme.voltDeep)
+
+            switch WorkoutShareLink.result(for: plan.sharedPayload) {
+            case .success(let shareURL):
+                ShareLink(
+                    item: shareURL,
+                    subject: Text(plan.name),
+                    message: Text("Check out my \"\(plan.name)\" workout!")
+                ) {
+                    Label("Share", systemImage: "square.and.arrow.up")
+                }
+                .tint(AppTheme.flare)
+            case .failure(let error):
+                Button {
+                    shareErrorMessage = error.localizedDescription
+                } label: {
+                    Label("Share", systemImage: "square.and.arrow.up")
+                }
+                .tint(AppTheme.flare)
+            }
+        }
+        .alert(
+            "Can't Share Workout",
+            isPresented: Binding(
+                get: { shareErrorMessage != nil },
+                set: { if !$0 { shareErrorMessage = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(shareErrorMessage ?? "")
         }
     }
 }

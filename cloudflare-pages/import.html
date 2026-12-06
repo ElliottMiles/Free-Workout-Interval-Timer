@@ -1,0 +1,49 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shared Workout</title>
+<meta property="og:title" content="Shared Workout">
+<meta property="og:description" content="Free Workout Interval Timer">
+<style>
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+    background: #2b0f1a;
+    color: #fff4ea;
+    text-align: center;
+    padding: 56px 24px;
+  }
+  h1 { font-size: 1.3rem; margin-bottom: 8px; }
+  p {
+    color: rgba(255, 255, 255, 0.7);
+    max-width: 320px;
+    margin: 0 auto 28px;
+    line-height: 1.4;
+  }
+  a.button {
+    display: inline-block;
+    background: linear-gradient(135deg, #ff5f3d, #ffb84d);
+    color: #2b0f1a;
+    font-weight: 700;
+    text-decoration: none;
+    padding: 14px 28px;
+    border-radius: 16px;
+  }
+</style>
+</head>
+<body>
+  <h1>Workout Shared</h1>
+  <p>Open this on a device with Free Workout Interval Timer installed to import it.</p>
+  <a class="button" id="open-in-app" href="freeworkoutintervaltimer://import">Open in App</a>
+  <script>
+    // Runs in the visitor's own browser — no server involved. This page is
+    // only ever seen if Universal Links didn't already intercept the tap
+    // (app not installed yet, or iOS hasn't verified the domain
+    // association yet), so this button just re-points at the same
+    // workout data using the custom URL scheme as a manual fallback.
+    document.getElementById("open-in-app").href =
+      "freeworkoutintervaltimer://import" + window.location.search;
+  </script>
+</body>
+</html>
