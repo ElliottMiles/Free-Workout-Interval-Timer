@@ -21,6 +21,7 @@ struct SettingsView: View {
     @AppStorage(AppSettingsKeys.cooldownDuration) private var cooldownDuration = AppSettingsDefaults.cooldownDuration
     @AppStorage(AppSettingsKeys.cueVolume) private var cueVolume = AppSettingsDefaults.cueVolume
     @AppStorage(AppSettingsKeys.voiceAnnouncementsEnabled) private var voiceAnnouncementsEnabled = AppSettingsDefaults.voiceAnnouncementsEnabled
+    @AppStorage(AppSettingsKeys.announceBeforeCountdown) private var announceBeforeCountdown = AppSettingsDefaults.announceBeforeCountdown
     @AppStorage(AppSettingsKeys.voiceIdentifier) private var voiceIdentifier = AppSettingsDefaults.voiceIdentifier
     @Environment(\.dismiss) private var dismiss
     @State private var activeSheet: SettingsSheet?
@@ -73,6 +74,8 @@ struct SettingsView: View {
                         VStack(spacing: 14) {
                             Toggle("Announce Segments", isOn: $voiceAnnouncementsEnabled)
                             if voiceAnnouncementsEnabled {
+                                Rectangle().fill(AppTheme.divider).frame(height: 1)
+                                Toggle("Announce Before Countdown", isOn: $announceBeforeCountdown)
                                 Rectangle().fill(AppTheme.divider).frame(height: 1)
                                 Button {
                                     showingVoicePicker = true

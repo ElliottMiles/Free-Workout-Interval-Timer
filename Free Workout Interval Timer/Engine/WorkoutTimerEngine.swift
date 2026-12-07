@@ -23,6 +23,10 @@ final class WorkoutTimerEngine: ObservableObject {
 
     /// Seconds-remaining thresholds at which a lead-up beep should fire.
     private static let leadUpThresholds: [Int] = [3, 2, 1]
+    /// Seconds remaining at which to announce what's coming next. Leaves room
+    /// for the words to finish before the first lead-up beep. A segment
+    /// shorter than this fires it as soon as it starts.
+    private static let announceAheadThreshold: TimeInterval = 5
     /// How far into a segment the user can be before the rewind button
     /// restarts it instead of jumping to the previous segment.
     private static let rewindThreshold: TimeInterval = 3
@@ -36,10 +40,13 @@ final class WorkoutTimerEngine: ObservableObject {
     private var segmentEndDate: Date?
     private var remainingAtPause: TimeInterval?
     private var firedLeadUpThresholds: Set<Int> = []
+    private var hasFiredAnnounceAhead = false
     private var timer: DispatchSourceTimer?
 
     /// Fired for each of the 3 lead-up beeps before a segment ends.
     var onLeadUpBeep: (() -> Void)?
+    /// Fired once per segment, `announceAheadThreshold` seconds before it ends.
+    var onAnnounceAhead: ((_ current: WorkoutSegment) -> Void)?
     /// Fired the instant a segment ends and the next one begins (or the
     /// workout finishes, in which case `to` is nil).
     var onSegmentTransition: ((_ from: WorkoutSegment?, _ to: WorkoutSegment?) -> Void)?
@@ -62,6 +69,7 @@ final class WorkoutTimerEngine: ObservableObject {
         segmentEndDate = nil
         remainingAtPause = nil
         firedLeadUpThresholds = []
+        hasFiredAnnounceAhead = false
     }
 
     func start() {
@@ -98,6 +106,7 @@ final class WorkoutTimerEngine: ObservableObject {
 
     private func beginSegment(_ segment: WorkoutSegment, paused: Bool = false) {
         firedLeadUpThresholds = []
+        hasFiredAnnounceAhead = false
         remainingInSegment = segment.duration
         if paused {
             segmentEndDate = nil
@@ -160,6 +169,11 @@ final class WorkoutTimerEngine: ObservableObject {
         guard let endDate = segmentEndDate, let segment = currentSegment else { return }
         let remaining = endDate.timeIntervalSinceNow
         remainingInSegment = max(0, remaining)
+
+        if !hasFiredAnnounceAhead, remaining > 0, remaining <= Self.announceAheadThreshold {
+            hasFiredAnnounceAhead = true
+            onAnnounceAhead?(segment)
+        }
 
         for threshold in Self.leadUpThresholds {
             if remaining <= Double(threshold),

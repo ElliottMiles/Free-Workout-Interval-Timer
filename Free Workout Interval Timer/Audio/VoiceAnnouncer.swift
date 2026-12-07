@@ -2,8 +2,7 @@
 //  VoiceAnnouncer.swift
 //  Free Workout Interval Timer
 //
-//  Speaks each segment's title (an exercise name, "Rest", "Get Ready",
-//  "Cooldown", or the default "Set N" label) as it starts.
+//  Speaks workout announcements. AnnouncementScript decides what is said.
 //
 
 import AVFoundation

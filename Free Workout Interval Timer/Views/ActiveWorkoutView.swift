@@ -21,6 +21,7 @@ struct ActiveWorkoutView: View {
     @AppStorage(AppSettingsKeys.cueVolume) private var cueVolume = AppSettingsDefaults.cueVolume
     @AppStorage(AppSettingsKeys.voiceAnnouncementsEnabled) private var voiceAnnouncementsEnabled = AppSettingsDefaults.voiceAnnouncementsEnabled
     @AppStorage(AppSettingsKeys.voiceIdentifier) private var voiceIdentifier = AppSettingsDefaults.voiceIdentifier
+    @AppStorage(AppSettingsKeys.announceBeforeCountdown) private var announceBeforeCountdown = AppSettingsDefaults.announceBeforeCountdown
 
     @StateObject private var engine = WorkoutTimerEngine()
     @State private var audio = WorkoutAudioController()
@@ -254,6 +255,12 @@ struct ActiveWorkoutView: View {
         engine.onLeadUpBeep = { [audio] in
             audio.playLeadUpBeep()
         }
+        let beforeCountdown = announceBeforeCountdown
+        engine.onAnnounceAhead = { [voiceAnnouncer] current in
+            guard let index = segments.firstIndex(of: current),
+                  let text = AnnouncementScript.beforeEnd(of: index, in: segments, beforeCountdown: beforeCountdown) else { return }
+            voiceAnnouncer.announce(text)
+        }
         engine.onSegmentTransition = { [audio, voiceAnnouncer] from, to in
             if let to {
                 // Only sound a transition tone between two segments — the
@@ -262,7 +269,10 @@ struct ActiveWorkoutView: View {
                 if from != nil {
                     audio.playTransition(into: to.phase)
                 }
-                voiceAnnouncer.announce(to.title)
+                if let index = segments.firstIndex(of: to),
+                   let text = AnnouncementScript.onStart(of: index, in: segments, beforeCountdown: beforeCountdown) {
+                    voiceAnnouncer.announce(text)
+                }
             } else {
                 completionMessage = ActiveWorkoutView.completionMessages.randomElement() ?? completionMessage
                 audio.playCompletion()
