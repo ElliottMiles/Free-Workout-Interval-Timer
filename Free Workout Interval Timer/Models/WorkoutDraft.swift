@@ -46,6 +46,15 @@ struct WorkoutDraft: Equatable {
         }
     }
 
+    var canAddExercise: Bool { numberOfSets < Self.setsRange.upperBound }
+
+    /// Adds a blank exercise at the end and raises `numberOfSets` to match.
+    mutating func addExercise() {
+        guard canAddExercise else { return }
+        numberOfSets += 1
+        syncExerciseNamesCount()
+    }
+
     /// Removes the exercise at `index` and drops `numberOfSets` to match.
     /// No-ops if only one exercise remains, since a workout needs at least one.
     mutating func deleteExercise(at index: Int) {

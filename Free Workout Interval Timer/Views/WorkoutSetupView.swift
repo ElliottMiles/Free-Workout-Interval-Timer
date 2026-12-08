@@ -390,6 +390,13 @@ struct WorkoutSetupView: View {
         .themedCard()
         .coordinateSpace(name: "exercisesList")
         .onPreferenceChange(ExerciseRowFramePreferenceKey.self) { exerciseRowFrames = $0 }
+
+        addRowButton("Exercise", tint: AppTheme.flare) {
+            draft.addExercise()
+        }
+        .disabled(!draft.canAddExercise)
+        .opacity(draft.canAddExercise ? 1 : 0.4)
+
         Text("Edit the name of each set here. Drag the handle to reorder, or tap − to delete.")
             .font(.footnote)
             .foregroundStyle(AppTheme.textSecondary)
@@ -486,29 +493,14 @@ struct WorkoutSetupView: View {
         .coordinateSpace(name: "customIntervalsList")
         .onPreferenceChange(CustomIntervalRowFramePreferenceKey.self) { intervalRowFrames = $0 }
 
-        HStack(spacing: 20) {
-            Button {
-                isTextFieldFocused = false
+        HStack(spacing: 10) {
+            addRowButton("Exercise", tint: AppTheme.flare) {
                 draft.customIntervals.append(CustomInterval(kind: .work, name: "", duration: 30))
-            } label: {
-                Label("Exercise", systemImage: "plus.circle.fill")
-                    .font(.system(.subheadline, design: .rounded).weight(.bold))
             }
-            .foregroundStyle(AppTheme.flare)
-
-            Button {
-                isTextFieldFocused = false
+            addRowButton("Rest", tint: AppTheme.volt) {
                 draft.customIntervals.append(CustomInterval(kind: .rest, name: "", duration: 15))
-            } label: {
-                Label("Rest", systemImage: "plus.circle.fill")
-                    .font(.system(.subheadline, design: .rounded).weight(.bold))
             }
-            .foregroundStyle(AppTheme.volt)
-
-            Spacer()
         }
-        .buttonStyle(.plain)
-        .padding(.horizontal, 4)
 
         Text("Each interval plays with its own exact duration — nothing is auto-inserted between them. Drag the handle to reorder.")
             .font(.footnote)
@@ -613,6 +605,26 @@ struct WorkoutSetupView: View {
     }
 
     // MARK: - Shared sections
+
+    /// A "+" button under an editable list. Fills whatever width it's given,
+    /// so one spans the list's card and two side by side split it evenly.
+    private func addRowButton(_ title: String, tint: Color, action: @escaping () -> Void) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        return Button {
+            isTextFieldFocused = false
+            action()
+        } label: {
+            Label(title, systemImage: "plus.circle.fill")
+                .font(.system(.subheadline, design: .rounded).weight(.bold))
+                .foregroundStyle(tint)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .background(tint.opacity(0.14), in: shape)
+                .overlay(shape.strokeBorder(tint.opacity(0.4), lineWidth: 1))
+                .contentShape(shape)
+        }
+        .buttonStyle(AddRowButtonStyle())
+    }
 
     @ViewBuilder
     private var totalWorkoutTimeSection: some View {
@@ -795,6 +807,17 @@ struct WorkoutSetupView: View {
             let sortOrder = (allPlans.map(\.sortOrder).max() ?? -1) + 1
             persistedPlan = WorkoutRepository.createPlan(from: draft, sortOrder: sortOrder, in: modelContext)
         }
+    }
+}
+
+/// Dims while pressed, with no animation. These buttons move down as soon as
+/// they add a row, and an animated press release (as in `.plain`) carries
+/// that move along with it, leaving the button overlapping the new row.
+private struct AddRowButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .transaction { $0.animation = nil }
     }
 }
 
