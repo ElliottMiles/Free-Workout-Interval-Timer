@@ -40,10 +40,64 @@
     // Runs in the visitor's own browser — no server involved. This page is
     // only ever seen if Universal Links didn't already intercept the tap
     // (app not installed yet, or iOS hasn't verified the domain
-    // association yet), so this button just re-points at the same
-    // workout data using the custom URL scheme as a manual fallback.
-    document.getElementById("open-in-app").href =
-      "freeworkoutintervaltimer://import" + window.location.search;
+    // association yet), so this button tries the custom URL scheme as a
+    // manual fallback and, if the app doesn't take over, sends the visitor
+    // to the App Store.
+    var APP_STORE_URL =
+      "https://apps.apple.com/us/app/customizable-workout-timer/id6812917917";
+    // Web pages can't ask iOS whether an app is installed, so "the app
+    // didn't open quickly" is the only signal that it isn't. A working app
+    // hides/blurs this page almost instantly.
+    var FALLBACK_DELAY_MS = 500;
+    var STORE_FLAG = "sentToAppStore";
+
+    var button = document.getElementById("open-in-app");
+    var appURL = "freeworkoutintervaltimer://import" + window.location.search;
+    button.href = appURL;
+
+    button.addEventListener("click", function (event) {
+      event.preventDefault();
+
+      // Did we already send this visitor to the App Store from this tab?
+      // If so they are probably back after installing. A direct navigation
+      // is what reliably opens a freshly installed app (a hidden frame
+      // doesn't), while a first-time visit uses the hidden frame because it
+      // fails silently when the app is missing.
+      var cameFromStore = false;
+      try {
+        cameFromStore = sessionStorage.getItem(STORE_FLAG) === "1";
+      } catch (e) {}
+
+      var leftPage = false;
+      function markLeft() { leftPage = true; }
+      // If the app opens (or iOS shows a dialog), the page is hidden or
+      // loses focus — in that case don't redirect.
+      document.addEventListener("visibilitychange", function () {
+        if (document.hidden) markLeft();
+      });
+      window.addEventListener("pagehide", markLeft);
+      window.addEventListener("blur", markLeft);
+
+      if (cameFromStore) {
+        window.location.href = appURL;
+      } else {
+        var frame = document.createElement("iframe");
+        frame.style.display = "none";
+        frame.src = appURL;
+        document.body.appendChild(frame);
+      }
+
+      setTimeout(function () {
+        if (leftPage) {
+          // The app took over (or Safari showed a dialog), so the store
+          // trip is over; the next tap starts fresh.
+          try { sessionStorage.removeItem(STORE_FLAG); } catch (e) {}
+          return;
+        }
+        try { sessionStorage.setItem(STORE_FLAG, "1"); } catch (e) {}
+        window.location.href = APP_STORE_URL;
+      }, FALLBACK_DELAY_MS);
+    });
   </script>
 </body>
 </html>

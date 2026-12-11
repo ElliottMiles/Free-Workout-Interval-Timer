@@ -13,7 +13,6 @@ struct SavedWorkoutsListView: View {
 
     @State private var showingSettings = false
     @State private var showingNewWorkout = false
-    @State private var importedPlan: WorkoutPlan?
     @State private var importErrorMessage: String?
     @State private var navigationPath = NavigationPath()
 
@@ -52,9 +51,6 @@ struct SavedWorkoutsListView: View {
             }
             .navigationDestination(isPresented: $showingNewWorkout) {
                 WorkoutSetupView(existingPlan: nil, onReturnToRoot: resetToRoot)
-            }
-            .navigationDestination(item: $importedPlan) { plan in
-                WorkoutSetupView(existingPlan: plan, onReturnToRoot: resetToRoot)
             }
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
@@ -120,7 +116,6 @@ struct SavedWorkoutsListView: View {
     private func resetToRoot() {
         navigationPath = NavigationPath()
         showingNewWorkout = false
-        importedPlan = nil
     }
 
     private func importWorkout(from url: URL) {
@@ -128,7 +123,12 @@ struct SavedWorkoutsListView: View {
             let payload = try WorkoutShareLink.payload(from: url)
             let uniqueName = WorkoutRepository.uniqueName(for: payload.name, avoiding: plans.map(\.name))
             let draft = WorkoutDraft(sharedPayload: payload, name: uniqueName)
-            importedPlan = WorkoutRepository.createPlan(from: draft, sortOrder: nextSortOrder(), in: modelContext)
+            let newPlan = WorkoutRepository.createPlan(from: draft, sortOrder: nextSortOrder(), in: modelContext)
+            // Push through the navigation path so it always slides in on top
+            // of whatever is open, even another imported workout (a separate
+            // "imported plan" destination wouldn't re-present while its
+            // previous screen was still showing).
+            navigationPath.append(newPlan)
         } catch {
             importErrorMessage = error.localizedDescription
         }
