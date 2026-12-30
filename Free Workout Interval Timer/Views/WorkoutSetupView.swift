@@ -55,6 +55,7 @@ struct WorkoutSetupView: View {
     @State private var activeIntervalTarget: IntervalDurationTarget?
     @State private var showingDeleteConfirmation = false
     @State private var showingImportConfirmation = false
+    @State private var showingIconPicker = false
     @State private var isDeleted = false
     @State private var shareErrorMessage: String?
     @FocusState private var isTextFieldFocused: Bool
@@ -88,6 +89,8 @@ struct WorkoutSetupView: View {
                         .foregroundStyle(AppTheme.textPrimary)
                         .tint(AppTheme.flare)
                         .themedCard()
+
+                    iconRow
 
                     sectionLabel("Mode").padding(.top, 8)
                     Picker("Mode", selection: customIntervalsModeBinding) {
@@ -149,6 +152,9 @@ struct WorkoutSetupView: View {
             case .customRestBetweenRounds:
                 DurationPickerSheet(title: "Rest Between Rounds", duration: $draft.customRestBetweenRounds, minuteRange: 0...10)
             }
+        }
+        .sheet(isPresented: $showingIconPicker) {
+            WorkoutIconPickerSheet(selection: $draft.iconName, automaticSymbol: automaticIconSymbol)
         }
         .sheet(item: $activeReminderDay) { day in
             ReminderTimePickerSheet(title: "\(day.name) Reminder", time: reminderTimeBinding(for: day))
@@ -785,6 +791,50 @@ struct WorkoutSetupView: View {
     private func openNotificationSettings() {
         guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
         UIApplication.shared.open(url)
+    }
+
+    // MARK: - Icon
+
+    /// The names the automatic icon is guessed from, besides the workout name.
+    private var exerciseNamesForIcon: [String] {
+        draft.usesCustomIntervals
+            ? draft.customIntervals.filter { $0.kind == .work }.map(\.name)
+            : draft.exerciseNames
+    }
+
+    private var automaticIconSymbol: String {
+        WorkoutIcon.automaticSymbol(name: draft.trimmedName, exerciseNames: exerciseNamesForIcon)
+    }
+
+    private var iconRow: some View {
+        Button {
+            isTextFieldFocused = false
+            showingIconPicker = true
+        } label: {
+            HStack(spacing: 14) {
+                WorkoutIconBadge(
+                    symbol: WorkoutIcon.symbol(custom: draft.iconName, name: draft.trimmedName, exerciseNames: exerciseNamesForIcon),
+                    size: 40
+                )
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Icon")
+                        .font(.system(.body, design: .rounded).weight(.semibold))
+                        .foregroundStyle(AppTheme.textPrimary)
+                    Text(draft.iconName == nil ? "Automatic" : "Custom")
+                        .font(.system(.subheadline, design: .rounded))
+                        .foregroundStyle(AppTheme.textSecondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(AppTheme.textFaint)
+            }
+            .themedCard()
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 4)
+        .accessibilityLabel("Workout icon, \(draft.iconName == nil ? "automatic" : "custom")")
     }
 
     private func sectionLabel(_ text: String) -> some View {

@@ -21,6 +21,10 @@ final class WorkoutPlan {
     /// is — switching never discards the other.
     var usesCustomIntervals: Bool = false
 
+    /// An SF Symbol name picked by the user (one of `WorkoutIcon.choices`), or
+    /// nil to have the icon chosen automatically from the workout's name.
+    var iconName: String?
+
     // MARK: Structured configuration (rounds/sets/exercises below)
     var workDuration: TimeInterval
     var restBetweenSetsDuration: TimeInterval

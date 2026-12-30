@@ -314,21 +314,21 @@ enum HistoryFormat {
             : .dateTime.month(.abbreviated).day().year())
     }
 
-    /// "Last done today" / "yesterday" / "3 days ago" / "Dec 14".
-    static func lastDoneLabel(for date: Date, now: Date = .now, calendar: Calendar = .current) -> String {
-        if calendar.isDate(date, inSameDayAs: now) { return "Last done today" }
+    /// "today" / "yesterday" / "3 days ago" / "Dec 14" — for finishing a
+    /// sentence like "8 rounds · 20m · yesterday".
+    static func lastDoneShort(for date: Date, now: Date = .now, calendar: Calendar = .current) -> String {
+        if calendar.isDate(date, inSameDayAs: now) { return "today" }
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
-           calendar.isDate(date, inSameDayAs: yesterday) { return "Last done yesterday" }
+           calendar.isDate(date, inSameDayAs: yesterday) { return "yesterday" }
 
         let daysAgo = calendar.dateComponents(
             [.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)
         ).day ?? 0
-        if daysAgo > 0, daysAgo < 7 { return "Last done \(daysAgo) days ago" }
+        if daysAgo > 0, daysAgo < 7 { return "\(daysAgo) days ago" }
 
         let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: now)
-        let text = date.formatted(sameYear
+        return date.formatted(sameYear
             ? .dateTime.month(.abbreviated).day()
             : .dateTime.month(.abbreviated).day().year())
-        return "Last done \(text)"
     }
 }

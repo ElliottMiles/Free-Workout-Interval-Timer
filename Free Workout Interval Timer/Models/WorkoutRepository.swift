@@ -22,6 +22,7 @@ enum WorkoutRepository {
             customNumberOfRounds: draft.customNumberOfRounds,
             customRestBetweenRoundsDuration: draft.customRestBetweenRounds
         )
+        plan.iconName = draft.iconName
         context.insert(plan)
         rebuildRounds(of: plan, from: draft)
         rebuildCustomIntervals(of: plan, from: draft, in: context)
@@ -32,6 +33,7 @@ enum WorkoutRepository {
 
     static func update(_ plan: WorkoutPlan, with draft: WorkoutDraft, in context: ModelContext) {
         plan.name = draft.trimmedName
+        plan.iconName = draft.iconName
         plan.usesCustomIntervals = draft.usesCustomIntervals
         plan.workDuration = draft.workDuration
         plan.restBetweenSetsDuration = draft.restBetweenSets
@@ -155,6 +157,15 @@ extension WorkoutPlan {
             restBetweenSetsDuration: restBetweenSetsDuration,
             restBetweenRoundsDuration: restBetweenRoundsDuration
         )
+    }
+
+    /// The symbol shown for this workout on Home: the user's pick, or one
+    /// guessed from its name and exercises.
+    var iconSymbol: String {
+        let exerciseNames = usesCustomIntervals
+            ? orderedCustomIntervals.filter { $0.kind == CustomIntervalKind.work.rawValue }.map(\.name)
+            : (orderedRounds.first?.orderedSets.map(\.exerciseName) ?? [])
+        return WorkoutIcon.symbol(custom: iconName, name: name, exerciseNames: exerciseNames)
     }
 
     func totalDuration(warmupDuration: TimeInterval, cooldownDuration: TimeInterval) -> TimeInterval {

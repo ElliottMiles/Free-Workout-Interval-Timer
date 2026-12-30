@@ -53,7 +53,7 @@ struct HomeView: View {
                         header
                             .padding(.bottom, 8)
                         quickStartCard
-                        myWorkoutsCard
+                        myWorkoutsSection
                         thisWeekCard
                     }
                     .padding(.horizontal, 20)
@@ -233,8 +233,11 @@ struct HomeView: View {
                 QuickStartCardLabel(
                     tag: "Quick Start",
                     title: plan.name,
-                    detail: "\(rounds) \(rounds == 1 ? "round" : "rounds") · \(duration.approximateDurationString)",
-                    footnote: lastDone.map { HistoryFormat.lastDoneLabel(for: $0) } ?? "Ready when you are",
+                    detail: ["\(rounds) \(rounds == 1 ? "round" : "rounds")", duration.approximateDurationString,
+                             lastDone.map { HistoryFormat.lastDoneShort(for: $0) }]
+                        .compactMap { $0 }
+                        .joined(separator: " · "),
+                    buttonTitle: "Start",
                     icon: "play.fill"
                 )
             }
@@ -249,7 +252,7 @@ struct HomeView: View {
                     tag: "Get Started",
                     title: "Create your first workout",
                     detail: "Set up your own intervals",
-                    footnote: nil,
+                    buttonTitle: "Create",
                     icon: "plus"
                 )
             }
@@ -270,47 +273,59 @@ struct HomeView: View {
 
     // MARK: My Workouts
 
-    private var myWorkoutsCard: some View {
-        NavigationLink(value: HomeRoute.workouts) {
-            HStack(spacing: 14) {
-                Image(systemName: "list.bullet")
-                    .font(.system(size: 19, weight: .bold))
-                    .foregroundStyle(AppTheme.flare)
-                    .frame(width: 46, height: 46)
-                    .background(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(AppTheme.flare.opacity(0.16))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .strokeBorder(AppTheme.flare.opacity(0.35), lineWidth: 1)
-                            )
-                    )
+    /// How many workouts the strip shows before "See all".
+    private static let stripLimit = 8
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("My Workouts")
-                        .font(.system(size: 19, weight: .bold, design: .rounded))
-                        .foregroundStyle(AppTheme.textPrimary)
-                    Text(workoutCountText)
-                        .font(.system(.subheadline, design: .rounded))
-                        .foregroundStyle(AppTheme.textSecondary)
-                }
-
+    private var myWorkoutsSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("My Workouts")
+                    .font(.system(.title3, design: .rounded).weight(.heavy))
+                    .foregroundStyle(AppTheme.textPrimary)
                 Spacer()
-
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.bold))
-                    .foregroundStyle(AppTheme.textFaint)
+                NavigationLink(value: HomeRoute.workouts) {
+                    HStack(spacing: 6) {
+                        Text(plans.isEmpty ? "Open" : "See all \(plans.count)")
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.bold))
+                    }
+                    .font(.system(.subheadline, design: .rounded).weight(.semibold))
+                    .foregroundStyle(AppTheme.flare)
+                }
             }
-            .themedCard()
-        }
-        .buttonStyle(CardPressStyle())
-    }
+            .padding(.horizontal, 4)
 
-    private var workoutCountText: String {
-        switch plans.count {
-        case 0: "Nothing saved yet"
-        case 1: "1 saved workout"
-        default: "\(plans.count) saved workouts"
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    if plans.isEmpty {
+                        Button {
+                            path = [.workouts, .newWorkout]
+                        } label: {
+                            WorkoutPreviewCard(symbol: "plus", name: "New Workout", detail: "Create your own")
+                        }
+                        .buttonStyle(CardPressStyle())
+                    }
+                    ForEach(plans.prefix(Self.stripLimit)) { plan in
+                        let rounds = plan.roundCount
+                        let duration = plan.totalDuration(warmupDuration: warmupDuration, cooldownDuration: cooldownDuration)
+                        Button {
+                            // Opens it for editing, like tapping it in My
+                            // Workouts, with that list underneath so Back
+                            // returns to it. Quick Start is the one-tap start.
+                            path = [.workouts, .plan(plan)]
+                        } label: {
+                            WorkoutPreviewCard(
+                                symbol: plan.iconSymbol,
+                                name: plan.name,
+                                detail: "\(rounds) \(rounds == 1 ? "round" : "rounds") · \(duration.approximateDurationString)"
+                            )
+                        }
+                        .buttonStyle(CardPressStyle())
+                    }
+                }
+            }
+            .contentMargins(.horizontal, 20, for: .scrollContent)
+            .padding(.horizontal, -20)
         }
     }
 
@@ -368,66 +383,93 @@ struct HomeView: View {
 
 // MARK: - Pieces
 
-/// The big gradient Quick Start card face.
+/// The Quick Start card face: a tinted, outlined card with a "Start" pill.
 private struct QuickStartCardLabel: View {
     let tag: String
     let title: String
     let detail: String
-    let footnote: String?
+    let buttonTitle: String
     let icon: String
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 12) {
+        HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(tag.uppercased())
                     .font(.system(.caption, design: .rounded).weight(.heavy))
                     .tracking(1.4)
-                    .opacity(0.72)
+                    .foregroundStyle(AppTheme.amber)
                 Text(title)
-                    .font(.system(size: 30, weight: .heavy, design: .rounded))
+                    .font(.system(size: 24, weight: .heavy, design: .rounded))
+                    .foregroundStyle(AppTheme.textPrimary)
                     .lineLimit(2)
-                    .minimumScaleFactor(0.7)
+                    .minimumScaleFactor(0.75)
                     .multilineTextAlignment(.leading)
-                    .padding(.top, 8)
-                    .padding(.bottom, 8)
+                    .padding(.top, 4)
+                    .padding(.bottom, 3)
                 Text(detail)
-                    .font(.system(.subheadline, design: .rounded).weight(.semibold))
-                    .opacity(0.82)
-                if let footnote {
-                    Text(footnote)
-                        .font(.system(.footnote, design: .rounded).weight(.semibold))
-                        .opacity(0.62)
-                        .padding(.top, 3)
-                }
+                    .font(.system(.subheadline, design: .rounded).weight(.medium))
+                    .foregroundStyle(AppTheme.textSecondary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            Image(systemName: icon)
-                .font(.system(size: 24, weight: .black))
-                .foregroundStyle(AppTheme.flare)
-                .offset(x: icon == "play.fill" ? 2 : 0)
-                .frame(width: 64, height: 64)
-                .background(AppTheme.background, in: Circle())
-                .shadow(color: AppTheme.background.opacity(0.35), radius: 8, y: 6)
-        }
-        .foregroundStyle(AppTheme.background)
-        .padding(22)
-        .background {
-            ZStack(alignment: .topTrailing) {
-                AppTheme.flareGradient
-                Circle()
-                    .fill(Color.white.opacity(0.17))
-                    .frame(width: 190, height: 190)
-                    .offset(x: 50, y: -60)
-                Circle()
-                    .fill(Color.white.opacity(0.10))
-                    .frame(width: 90, height: 90)
-                    .offset(x: -40, y: 70)
+            HStack(spacing: 7) {
+                Image(systemName: icon)
+                    .font(.system(size: 12, weight: .black))
+                Text(buttonTitle)
+                    .font(.system(.subheadline, design: .rounded).weight(.heavy))
             }
+            .foregroundStyle(AppTheme.background)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(AppTheme.flareGradient, in: Capsule())
         }
-        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .shadow(color: AppTheme.flare.opacity(0.38), radius: 15, y: 10)
-        .contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .padding(18)
+        .background(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(AppTheme.flare.opacity(0.12))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .strokeBorder(AppTheme.flare.opacity(0.42), lineWidth: 1)
+                )
+        )
+        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+}
+
+/// One workout in the My Workouts strip: its icon, name and size.
+private struct WorkoutPreviewCard: View {
+    let symbol: String
+    let name: String
+    let detail: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            WorkoutIconBadge(symbol: symbol, size: 34)
+            Spacer(minLength: 10)
+            Text(name)
+                .font(.system(size: 16, weight: .heavy, design: .rounded))
+                .foregroundStyle(AppTheme.textPrimary)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+            Text(detail)
+                .font(.system(size: 12.5, weight: .medium, design: .rounded))
+                .foregroundStyle(AppTheme.textSecondary)
+                .lineLimit(1)
+                .padding(.top, 3)
+        }
+        .padding(14)
+        .frame(width: 150, height: 128, alignment: .topLeading)
+        .background(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(AppTheme.surface)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(AppTheme.surfaceBorder, lineWidth: 1)
+                )
+        )
+        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 }
 

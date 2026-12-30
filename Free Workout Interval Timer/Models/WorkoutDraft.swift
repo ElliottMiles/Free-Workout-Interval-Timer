@@ -11,6 +11,8 @@ import Foundation
 
 struct WorkoutDraft: Equatable {
     var name: String = ""
+    /// The icon picked by hand; nil means automatic (see `WorkoutIcon`).
+    var iconName: String?
     var numberOfRounds: Int = 3
     var numberOfSets: Int = 4
     var workDuration: TimeInterval = 30
@@ -156,6 +158,7 @@ struct WorkoutDraft: Equatable {
 extension WorkoutDraft {
     init(plan: WorkoutPlan) {
         name = plan.name
+        iconName = plan.iconName
         usesCustomIntervals = plan.usesCustomIntervals
         workDuration = plan.workDuration
         restBetweenSets = plan.restBetweenSetsDuration
