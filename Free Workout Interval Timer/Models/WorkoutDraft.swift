@@ -91,6 +91,13 @@ struct WorkoutDraft: Equatable {
     /// one-time seed, not an ongoing sync.
     mutating func seedCustomIntervalsFromSimpleStructureIfNeeded() {
         guard customIntervals.isEmpty else { return }
+        importCustomIntervalsFromStructure()
+    }
+
+    /// Replaces the whole Custom Intervals configuration (rounds, rest
+    /// between rounds and the interval list) with a copy of the current
+    /// Structured one. Used by the explicit "Import from Structured" button.
+    mutating func importCustomIntervalsFromStructure() {
         customNumberOfRounds = numberOfRounds
         customRestBetweenRounds = restBetweenRounds
 

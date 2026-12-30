@@ -54,6 +54,7 @@ struct WorkoutSetupView: View {
     @State private var intervalDragOriginY: CGFloat?
     @State private var activeIntervalTarget: IntervalDurationTarget?
     @State private var showingDeleteConfirmation = false
+    @State private var showingImportConfirmation = false
     @State private var isDeleted = false
     @State private var shareErrorMessage: String?
     @FocusState private var isTextFieldFocused: Bool
@@ -97,6 +98,7 @@ struct WorkoutSetupView: View {
                     .tint(AppTheme.flare)
 
                     if draft.usesCustomIntervals {
+                        importFromStructuredButton
                         customIntervalsSections
                     } else {
                         structuredSections
@@ -181,6 +183,14 @@ struct WorkoutSetupView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("This can't be undone.")
+        }
+        .alert("Replace Custom Intervals?", isPresented: $showingImportConfirmation) {
+            Button("Replace", role: .destructive) {
+                draft.importCustomIntervalsFromStructure()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This will replace your custom workout with a copy of the Structured one. This can't be undone.")
         }
         .alert(
             "Can't Share Workout",
@@ -284,22 +294,6 @@ struct WorkoutSetupView: View {
     private var structuredSections: some View {
         sectionLabel("Structure").padding(.top, 8)
         VStack(spacing: 14) {
-            Stepper(value: $draft.numberOfSets, in: WorkoutDraft.setsRange) {
-                HStack {
-                    Text("Exercises")
-                        .font(.system(.body, design: .rounded).weight(.semibold))
-                        .foregroundStyle(AppTheme.textPrimary)
-                    Spacer()
-                    ValueChip(text: "\(draft.numberOfSets)")
-                }
-            }
-            .onChange(of: draft.numberOfSets) {
-                draft.syncExerciseNamesCount()
-                isTextFieldFocused = false
-            }
-
-            Rectangle().fill(AppTheme.divider).frame(height: 1)
-
             Stepper(value: $draft.numberOfRounds, in: WorkoutDraft.roundsRange) {
                 HStack {
                     Text("Rounds")
@@ -624,6 +618,27 @@ struct WorkoutSetupView: View {
                 .contentShape(shape)
         }
         .buttonStyle(AddRowButtonStyle())
+    }
+
+    /// Shown under the mode picker on the Custom Intervals tab. Copies the
+    /// Structured workout over the custom one, after a confirmation.
+    private var importFromStructuredButton: some View {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        return Button {
+            isTextFieldFocused = false
+            showingImportConfirmation = true
+        } label: {
+            Label("Import from Structured", systemImage: "square.and.arrow.down")
+                .font(.system(.subheadline, design: .rounded).weight(.bold))
+                .foregroundStyle(AppTheme.flare)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .background(AppTheme.flare.opacity(0.14), in: shape)
+                .overlay(shape.strokeBorder(AppTheme.flare.opacity(0.4), lineWidth: 1))
+                .contentShape(shape)
+        }
+        .buttonStyle(AddRowButtonStyle())
+        .padding(.top, 4)
     }
 
     @ViewBuilder
