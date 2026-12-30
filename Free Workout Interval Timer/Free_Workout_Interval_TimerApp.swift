@@ -17,6 +17,7 @@ struct Free_Workout_Interval_TimerApp: App {
             WorkoutSet.self,
             WorkoutCustomInterval.self,
             WorkoutReminder.self,
+            WorkoutSession.self,
         ])
         let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
 
@@ -31,7 +32,7 @@ struct Free_Workout_Interval_TimerApp: App {
 
     var body: some Scene {
         WindowGroup {
-            SavedWorkoutsListView()
+            HomeView()
                 .preferredColorScheme(.dark)
         }
         .modelContainer(sharedModelContainer)

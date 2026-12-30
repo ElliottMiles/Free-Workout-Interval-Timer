@@ -118,23 +118,25 @@ struct WorkoutSetupView: View {
         .navigationTitle(existingPlan == nil ? "New Workout" : "Edit Workout")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
+        .background(SwipeBackEnabler())
         .toolbar {
             ToolbarItem(placement: .navigationBarLeading) {
                 Button {
                     isTextFieldFocused = false
                     onReturnToRoot()
                 } label: {
-                    Image(systemName: "house.fill")
+                    Image(systemName: "chevron.left")
                         .font(.body.weight(.semibold))
                         .foregroundStyle(AppTheme.flare)
                 }
+                .accessibilityLabel("Back to My Workouts")
             }
         }
         .safeAreaInset(edge: .bottom) {
             bottomBar
         }
         .fullScreenCover(item: $startingBlueprint) { blueprint in
-            ActiveWorkoutView(blueprint: blueprint)
+            ActiveWorkoutView(blueprint: blueprint, workoutName: draft.trimmedName, planID: persistedPlan?.id)
         }
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
@@ -795,6 +797,11 @@ struct WorkoutSetupView: View {
 
     private var bottomBar: some View {
         Button("Start Workout") {
+            // Save now rather than waiting out the autosave delay, so a
+            // brand-new workout already exists (and can be logged and
+            // replayed from Home) by the time it starts.
+            autosaveTask?.cancel()
+            performSave()
             startingBlueprint = draft.blueprint
         }
         .buttonStyle(GlowButtonStyle())

@@ -4,16 +4,23 @@
 //
 
 import SwiftUI
+import SwiftData
 import StoreKit
 import UIKit
 
 struct ActiveWorkoutView: View {
     let blueprint: WorkoutBlueprint
+    /// Shown in History. Falls back to "Workout" when the workout is unnamed.
+    var workoutName: String = ""
+    /// The saved workout this was started from, if any (see `WorkoutSession.planID`).
+    var planID: UUID?
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.requestReview) private var requestReview
     @AppStorage(AppSettingsKeys.completedWorkoutCount) private var completedWorkoutCount = 0
+    @AppStorage(AppSettingsKeys.lastStartedWorkoutID) private var lastStartedWorkoutID = ""
     @AppStorage(AppSettingsKeys.keepScreenAwake) private var keepScreenAwake = true
     @AppStorage(AppSettingsKeys.hapticsEnabled) private var hapticsEnabled = true
     @AppStorage(AppSettingsKeys.warmupDuration) private var warmupDuration = AppSettingsDefaults.warmupDuration
@@ -28,6 +35,15 @@ struct ActiveWorkoutView: View {
     @State private var voiceAnnouncer = VoiceAnnouncer()
     @State private var glowPulse = false
     @State private var completionMessage = ActiveWorkoutView.completionMessages[0]
+    @State private var startedAt = Date.now
+    /// Created once the workout has run for `WorkoutSession.minimumRecordedDuration`,
+    /// then kept up to date until the screen closes.
+    @State private var loggedSession: WorkoutSession?
+
+    /// How often progress is saved while a workout runs, so that a workout
+    /// the system ends mid-way (app killed, phone out of battery) is still
+    /// logged up to the last save.
+    private static let progressSaveInterval: Duration = .seconds(10)
 
     private static let completionMessages = [
         "Great work today.",
@@ -56,6 +72,12 @@ struct ActiveWorkoutView: View {
         .statusBarHidden()
         .task {
             setUp()
+        }
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Self.progressSaveInterval)
+                recordProgress()
+            }
         }
         .onDisappear {
             tearDown()
@@ -277,6 +299,7 @@ struct ActiveWorkoutView: View {
                 completionMessage = ActiveWorkoutView.completionMessages.randomElement() ?? completionMessage
                 audio.playCompletion()
                 completedWorkoutCount += 1
+                recordProgress()
             }
         }
 
@@ -284,10 +307,37 @@ struct ActiveWorkoutView: View {
             UIApplication.shared.isIdleTimerDisabled = true
         }
 
+        startedAt = .now
+        if let planID {
+            lastStartedWorkoutID = planID.uuidString
+        }
         engine.start()
     }
 
+    /// Saves how long the workout has run, once that's long enough to count.
+    /// Called every few seconds, when the workout finishes, and on exit.
+    private func recordProgress() {
+        let seconds = engine.activeTime
+        guard seconds >= WorkoutSession.minimumRecordedDuration else { return }
+
+        if let loggedSession {
+            loggedSession.activeSeconds = seconds
+        } else {
+            let name = workoutName.trimmingCharacters(in: .whitespacesAndNewlines)
+            let session = WorkoutSession(
+                workoutName: name.isEmpty ? "Workout" : name,
+                planID: planID,
+                startedAt: startedAt,
+                activeSeconds: seconds
+            )
+            modelContext.insert(session)
+            loggedSession = session
+        }
+        try? modelContext.save()
+    }
+
     private func tearDown() {
+        recordProgress()
         engine.stop()
         audio.endSession()
         voiceAnnouncer.stop()
@@ -313,6 +363,8 @@ struct ActiveWorkoutView: View {
             workDuration: 20,
             restBetweenSetsDuration: 10,
             restBetweenRoundsDuration: 30
-        )
+        ),
+        workoutName: "Preview Workout"
     )
+    .modelContainer(for: WorkoutSession.self, inMemory: true)
 }

@@ -43,6 +43,16 @@ final class WorkoutTimerEngine: ObservableObject {
     private var hasFiredAnnounceAhead = false
     private var timer: DispatchSourceTimer?
 
+    /// Time spent in the running state so far, across pauses. Wall-clock, so
+    /// skipping ahead never adds the skipped time and pausing never counts.
+    private var accumulatedActiveTime: TimeInterval = 0
+    private var activeSince: Date?
+
+    /// How long the workout has actually been running (not paused).
+    var activeTime: TimeInterval {
+        accumulatedActiveTime + (activeSince.map { Date().timeIntervalSince($0) } ?? 0)
+    }
+
     /// Fired for each of the 3 lead-up beeps before a segment ends.
     var onLeadUpBeep: (() -> Void)?
     /// Fired once per segment, `announceAheadThreshold` seconds before it ends.
@@ -70,17 +80,21 @@ final class WorkoutTimerEngine: ObservableObject {
         remainingAtPause = nil
         firedLeadUpThresholds = []
         hasFiredAnnounceAhead = false
+        accumulatedActiveTime = 0
+        activeSince = nil
     }
 
     func start() {
         guard runState == .idle, let first = segments.first else { return }
         runState = .running
+        activeSince = Date()
         beginSegment(first)
         onSegmentTransition?(nil, first)
     }
 
     func pause() {
         guard runState == .running else { return }
+        endActiveStretch()
         remainingAtPause = remainingInSegment
         segmentEndDate = nil
         runState = .paused
@@ -92,10 +106,20 @@ final class WorkoutTimerEngine: ObservableObject {
         segmentEndDate = Date().addingTimeInterval(remaining)
         remainingAtPause = nil
         runState = .running
+        activeSince = Date()
         startTimer()
     }
 
+    /// Folds the stretch that's been running since the last start/resume into
+    /// `accumulatedActiveTime`.
+    private func endActiveStretch() {
+        guard let since = activeSince else { return }
+        accumulatedActiveTime += Date().timeIntervalSince(since)
+        activeSince = nil
+    }
+
     func stop() {
+        endActiveStretch()
         stopTimer()
         runState = .idle
         currentIndex = 0
@@ -194,6 +218,7 @@ final class WorkoutTimerEngine: ObservableObject {
         let nextIndex = currentIndex + 1
 
         guard segments.indices.contains(nextIndex) else {
+            endActiveStretch()
             stopTimer()
             runState = .finished
             currentIndex = segments.count

@@ -6,131 +6,65 @@
 import SwiftUI
 import SwiftData
 
+/// The "My Workouts" screen. It's pushed from Home, which owns the navigation
+/// stack, the settings sheet and link importing.
 struct SavedWorkoutsListView: View {
     @Environment(\.modelContext) private var modelContext
-    @Environment(\.scenePhase) private var scenePhase
     @Query(sort: \WorkoutPlan.sortOrder) private var plans: [WorkoutPlan]
 
-    @State private var showingSettings = false
-    @State private var showingNewWorkout = false
-    @State private var importErrorMessage: String?
-    @State private var navigationPath = NavigationPath()
+    /// Pushes the New Workout screen (Home owns the navigation path).
+    var onNewWorkout: () -> Void = {}
+    /// Returns to the Home screen.
+    var onHome: () -> Void = {}
 
     var body: some View {
-        NavigationStack(path: $navigationPath) {
-            List {
+        List {
+            Section {
+                newWorkoutButton
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+
+            if !plans.isEmpty {
                 Section {
-                    newWorkoutButton
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                }
-
-                if !plans.isEmpty {
-                    Section {
-                        ForEach(plans) { plan in
-                            NavigationLink(value: plan) {
-                                WorkoutRow(plan: plan) {
-                                    WorkoutRepository.duplicate(plan, sortOrder: nextSortOrder(), in: modelContext)
-                                }
+                    ForEach(plans) { plan in
+                        NavigationLink(value: HomeRoute.plan(plan)) {
+                            WorkoutRow(plan: plan) {
+                                WorkoutRepository.duplicate(plan, sortOrder: nextSortOrder(), in: modelContext)
                             }
-                            .listRowBackground(AppTheme.surface)
                         }
-                        .onDelete(perform: deletePlans)
-                        .onMove(perform: movePlans)
+                        .listRowBackground(AppTheme.surface)
                     }
+                    .onDelete(perform: deletePlans)
+                    .onMove(perform: movePlans)
                 }
             }
-            .scrollContentBackground(.hidden)
-            .listSectionSpacing(.compact)
-            .listRowSeparatorTint(AppTheme.divider)
-            .background(AppTheme.background.ignoresSafeArea())
-            .navigationTitle("Workouts")
-            .navigationDestination(for: WorkoutPlan.self) { plan in
-                WorkoutSetupView(existingPlan: plan, onReturnToRoot: resetToRoot)
-            }
-            .navigationDestination(isPresented: $showingNewWorkout) {
-                WorkoutSetupView(existingPlan: nil, onReturnToRoot: resetToRoot)
-            }
-            .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button {
-                        showingSettings = true
-                    } label: {
-                        Image(systemName: "gearshape.fill")
-                            .foregroundStyle(AppTheme.textPrimary)
-                    }
+        }
+        .scrollContentBackground(.hidden)
+        .listSectionSpacing(.compact)
+        .listRowSeparatorTint(AppTheme.divider)
+        .background(AppTheme.background.ignoresSafeArea())
+        .navigationTitle("My Workouts")
+        .navigationBarBackButtonHidden(true)
+        .background(SwipeBackEnabler())
+        .toolbar {
+            ToolbarItem(placement: .navigationBarLeading) {
+                Button {
+                    onHome()
+                } label: {
+                    Image(systemName: "house.fill")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(AppTheme.flare)
                 }
-                if !plans.isEmpty {
-                    ToolbarItem(placement: .navigationBarTrailing) {
-                        EditButton()
-                            .tint(AppTheme.flare)
-                    }
+                .accessibilityLabel("Home")
+            }
+            if !plans.isEmpty {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    EditButton()
+                        .tint(AppTheme.flare)
                 }
             }
-            .sheet(isPresented: $showingSettings) {
-                SettingsView()
-            }
-        }
-        .task {
-            await ReminderScheduler.resyncAll(in: modelContext)
-        }
-        .onChange(of: scenePhase) { _, newPhase in
-            if newPhase == .active {
-                Task { await ReminderScheduler.resyncAll(in: modelContext) }
-            }
-        }
-        .onOpenURL { url in
-            // The custom-scheme fallback — the landing page's manual
-            // "Open in App" button, for whenever Universal Links haven't
-            // intercepted (app not installed yet, or the domain
-            // association isn't verified yet).
-            importWorkout(from: url)
-        }
-        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
-            // The primary path: a Universal Link that iOS intercepted and
-            // handed straight to the app before any webpage ever loaded.
-            guard let url = activity.webpageURL else { return }
-            importWorkout(from: url)
-        }
-        .alert(
-            "Couldn't Import Workout",
-            isPresented: Binding(
-                get: { importErrorMessage != nil },
-                set: { if !$0 { importErrorMessage = nil } }
-            )
-        ) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(importErrorMessage ?? "")
-        }
-    }
-
-    /// Clears every way an Edit Workout screen could currently be pushed —
-    /// regardless of whether it (or anything stacked above it) got there by
-    /// tapping a row, tapping New Workout, or importing a shared link —
-    /// dropping straight back to this list. Each Edit Workout screen that
-    /// gets torn down as a result still runs its own existing
-    /// autosave-on-disappear, so nothing in them gets lost; it's just
-    /// finally allowed to actually disappear instead of staying stacked.
-    private func resetToRoot() {
-        navigationPath = NavigationPath()
-        showingNewWorkout = false
-    }
-
-    private func importWorkout(from url: URL) {
-        do {
-            let payload = try WorkoutShareLink.payload(from: url)
-            let uniqueName = WorkoutRepository.uniqueName(for: payload.name, avoiding: plans.map(\.name))
-            let draft = WorkoutDraft(sharedPayload: payload, name: uniqueName)
-            let newPlan = WorkoutRepository.createPlan(from: draft, sortOrder: nextSortOrder(), in: modelContext)
-            // Push through the navigation path so it always slides in on top
-            // of whatever is open, even another imported workout (a separate
-            // "imported plan" destination wouldn't re-present while its
-            // previous screen was still showing).
-            navigationPath.append(newPlan)
-        } catch {
-            importErrorMessage = error.localizedDescription
         }
     }
 
@@ -154,7 +88,7 @@ struct SavedWorkoutsListView: View {
 
     private var newWorkoutButton: some View {
         Button {
-            showingNewWorkout = true
+            onNewWorkout()
         } label: {
             Text("New Workout")
                 .font(.system(.body, design: .rounded).weight(.bold))
@@ -236,7 +170,9 @@ private struct WorkoutRow: View {
 }
 
 #Preview {
-    SavedWorkoutsListView()
-        .modelContainer(for: WorkoutPlan.self, inMemory: true)
-        .preferredColorScheme(.dark)
+    NavigationStack {
+        SavedWorkoutsListView()
+    }
+    .modelContainer(for: WorkoutPlan.self, inMemory: true)
+    .preferredColorScheme(.dark)
 }

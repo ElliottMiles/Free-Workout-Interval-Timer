@@ -16,6 +16,9 @@ enum AppSettingsKeys {
     static let announceBeforeCountdown = "announceBeforeCountdown"
     static let hasSeededDefaultWorkouts = "hasSeededDefaultWorkouts"
     static let completedWorkoutCount = "completedWorkoutCount"
+    /// `WorkoutPlan.id` (as a string) of the workout most recently started,
+    /// which the Home screen's Quick Start card replays.
+    static let lastStartedWorkoutID = "lastStartedWorkoutID"
 }
 
 enum AppSettingsDefaults {
