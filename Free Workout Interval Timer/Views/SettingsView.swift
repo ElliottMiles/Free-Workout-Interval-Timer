@@ -15,6 +15,7 @@ private enum SettingsSheet: Identifiable, Hashable {
 }
 
 struct SettingsView: View {
+    @AppStorage(AppSettingsKeys.appTheme) private var theme = AppThemeChoice.classic
     @AppStorage(AppSettingsKeys.keepScreenAwake) private var keepScreenAwake = true
     @AppStorage(AppSettingsKeys.hapticsEnabled) private var hapticsEnabled = true
     @AppStorage(AppSettingsKeys.warmupDuration) private var warmupDuration = AppSettingsDefaults.warmupDuration
@@ -34,7 +35,10 @@ struct SettingsView: View {
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
+                        sectionLabel("Workout Settings")
                         VStack(spacing: 14) {
+                            themeRow
+                            Rectangle().fill(AppTheme.divider).frame(height: 1)
                             Toggle("Keep screen awake during workout", isOn: $keepScreenAwake)
                             Rectangle().fill(AppTheme.divider).frame(height: 1)
                             Toggle("Haptic feedback", isOn: $hapticsEnabled)
@@ -121,8 +125,12 @@ struct SettingsView: View {
                         .themedCard()
                     }
                     .padding()
+                    // Rebuild the rows when the theme changes so every
+                    // AppTheme color is re-read (scroll position is kept).
+                    .id(theme)
                 }
             }
+            .tint(AppTheme.flare)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -143,6 +151,30 @@ struct SettingsView: View {
             .navigationDestination(isPresented: $showingVoicePicker) {
                 VoicePickerView(selectedIdentifier: $voiceIdentifier)
             }
+        }
+    }
+
+    /// "Theme" row: tapping opens a menu of theme names; the choice applies
+    /// immediately.
+    private var themeRow: some View {
+        Menu {
+            Picker("Theme", selection: $theme) {
+                ForEach(AppThemeChoice.allCases) { choice in
+                    Text(choice.displayName).tag(choice)
+                }
+            }
+        } label: {
+            HStack {
+                Text("Theme")
+                    .foregroundStyle(AppTheme.textPrimary)
+                Spacer()
+                Text(theme.displayName)
+                    .foregroundStyle(AppTheme.textSecondary)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(AppTheme.textFaint)
+            }
+            .contentShape(Rectangle())
         }
     }
 

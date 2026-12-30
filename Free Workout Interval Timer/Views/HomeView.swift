@@ -33,6 +33,7 @@ struct HomeView: View {
     @Query(sort: \WorkoutPlan.sortOrder) private var plans: [WorkoutPlan]
     @Query(sort: \WorkoutSession.startedAt, order: .reverse) private var sessions: [WorkoutSession]
     @AppStorage(AppSettingsKeys.lastStartedWorkoutID) private var lastStartedWorkoutID = ""
+    @AppStorage(AppSettingsKeys.appTheme) private var theme = AppThemeChoice.classic
     @AppStorage(AppSettingsKeys.warmupDuration) private var warmupDuration = AppSettingsDefaults.warmupDuration
     @AppStorage(AppSettingsKeys.cooldownDuration) private var cooldownDuration = AppSettingsDefaults.cooldownDuration
 
@@ -42,31 +43,40 @@ struct HomeView: View {
     @State private var importErrorMessage: String?
 
     var body: some View {
-        NavigationStack(path: $path) {
-            ZStack {
-                Rectangle()
-                    .fill(WorkoutMood.work.background)
-                    .ignoresSafeArea()
+        // The sheet/cover/alert modifiers below hang off this outer ZStack
+        // rather than the NavigationStack, so rebuilding the stack for a new
+        // theme (the `.id`) doesn't dismiss Settings while it's still open.
+        ZStack {
+            NavigationStack(path: $path) {
+                ZStack {
+                    Rectangle()
+                        .fill(WorkoutMood.work.background)
+                        .ignoresSafeArea()
 
-                ScrollView {
-                    VStack(spacing: 14) {
-                        header
-                            .padding(.bottom, 8)
-                        quickStartCard
-                        myWorkoutsSection
-                        thisWeekCard
+                    ScrollView {
+                        VStack(spacing: 14) {
+                            header
+                                .padding(.bottom, 8)
+                            quickStartCard
+                            myWorkoutsSection
+                            thisWeekCard
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.top, 10)
+                        .padding(.bottom, 30)
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 10)
-                    .padding(.bottom, 30)
+                }
+                .navigationTitle("Home")
+                .toolbar(.hidden, for: .navigationBar)
+                .navigationDestination(for: HomeRoute.self) { route in
+                    destination(for: route)
                 }
             }
-            .navigationTitle("Home")
-            .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(for: HomeRoute.self) { route in
-                destination(for: route)
-            }
+            .id(theme)
         }
+        // System controls (back chevrons, Edit buttons, links) follow the
+        // theme's accent; set here so Settings and the workout cover inherit it.
+        .tint(AppTheme.flare)
         .sheet(isPresented: $showingSettings) {
             SettingsView()
         }

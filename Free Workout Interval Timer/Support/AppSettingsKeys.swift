@@ -6,6 +6,8 @@
 import Foundation
 
 enum AppSettingsKeys {
+    /// `AppThemeChoice.rawValue` of the color theme picked in Settings.
+    static let appTheme = "appTheme"
     static let keepScreenAwake = "keepScreenAwake"
     static let hapticsEnabled = "hapticsEnabled"
     static let warmupDuration = "warmupDuration"
