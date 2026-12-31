@@ -18,10 +18,17 @@ struct HistoryView: View {
 
     @State private var range: HistoryRange = .week
     @State private var selectedBucket: Int?
+    /// How far back from the current week / month / year the chart is showing.
+    @State private var periodsBack = 0
     @State private var sessionsToDelete: [WorkoutSession] = []
 
     var body: some View {
-        let summary = HistoryCalculator.summary(range: range, entries: sessions.map(\.historyEntry))
+        let entries = sessions.map(\.historyEntry)
+        // Clamp so deleting the oldest entries can't leave the view stranded
+        // on a period that no longer exists.
+        let furthestBack = HistoryCalculator.maxPeriodsBack(range: range, entries: entries)
+        let back = min(periodsBack, furthestBack)
+        let summary = HistoryCalculator.summary(range: range, entries: entries, periodsBack: back)
 
         ScrollView {
             VStack(spacing: 14) {
@@ -29,8 +36,11 @@ struct HistoryView: View {
                     emptyState
                 } else {
                     rangePicker
+                    if range != .all {
+                        periodNavigator(summary, back: back, furthestBack: furthestBack)
+                    }
                     statCards(summary)
-                    chartCard(summary)
+                    chartCard(summary, back: back, furthestBack: furthestBack)
                     recentSection
                 }
             }
@@ -51,6 +61,7 @@ struct HistoryView: View {
                     withAnimation(.easeInOut(duration: 0.2)) {
                         range = option
                         selectedBucket = nil
+                        periodsBack = 0
                     }
                 } label: {
                     Text(option.title)
@@ -82,19 +93,70 @@ struct HistoryView: View {
         )
     }
 
+    // MARK: Period navigation
+
+    /// "‹  This week  ›": names the period the numbers below are for. The
+    /// arrows do the same thing as swiping the chart.
+    private func periodNavigator(_ summary: HistorySummary, back: Int, furthestBack: Int) -> some View {
+        HStack {
+            arrowButton("chevron.left", label: "Earlier", enabled: back < furthestBack) {
+                step(1, from: back, furthestBack: furthestBack)
+            }
+            Spacer()
+            Text(summary.periodTitle)
+                .font(.system(.headline, design: .rounded).weight(.bold))
+                .foregroundStyle(AppTheme.textPrimary)
+                .id(summary.periodTitle)
+                .transition(.opacity)
+            Spacer()
+            arrowButton("chevron.right", label: "Later", enabled: back > 0) {
+                step(-1, from: back, furthestBack: furthestBack)
+            }
+        }
+        .padding(.horizontal, 2)
+    }
+
+    private func arrowButton(_ symbol: String, label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(enabled ? AppTheme.flare : AppTheme.textFaint.opacity(0.5))
+                .frame(width: 40, height: 34)
+                .background(Circle().fill(AppTheme.surface))
+                .overlay(Circle().strokeBorder(AppTheme.surfaceBorder, lineWidth: 1))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityLabel(label)
+    }
+
+    /// Moves `delta` periods (+1 = one earlier), staying within the history.
+    private func step(_ delta: Int, from back: Int, furthestBack: Int) {
+        let target = min(max(back + delta, 0), furthestBack)
+        guard target != back else { return }
+        withAnimation(.easeInOut(duration: 0.25)) {
+            periodsBack = target
+            selectedBucket = nil
+        }
+    }
+
     // MARK: Headline numbers
 
     private func statCards(_ summary: HistorySummary) -> some View {
-        HStack(spacing: 12) {
+        let reservesDelta = summary.range == .week || summary.range == .month
+        return HStack(spacing: 12) {
             statCard(
                 title: "Workouts",
-                delta: summary.comparison.map { countDelta($0) }
+                delta: summary.comparison.map { countDelta($0) },
+                reserveDeltaSpace: reservesDelta
             ) {
                 BigNumberText(value: summary.workoutCount, size: 40)
             }
             statCard(
                 title: "Total time",
-                delta: summary.comparison.map { timeDelta($0) }
+                delta: summary.comparison.map { timeDelta($0) },
+                reserveDeltaSpace: reservesDelta
             ) {
                 BigDurationText(seconds: summary.totalSeconds, size: 40)
             }
@@ -104,6 +166,7 @@ struct HistoryView: View {
     private func statCard<Value: View>(
         title: String,
         delta: (text: String, isGain: Bool)?,
+        reserveDeltaSpace: Bool,
         @ViewBuilder value: () -> Value
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -111,10 +174,14 @@ struct HistoryView: View {
                 .font(.system(.footnote, design: .rounded).weight(.semibold))
                 .foregroundStyle(AppTheme.textSecondary)
             value()
-            if let delta {
-                Text(delta.text)
+            // On Week/Month the comparison line always takes the same room
+            // (two lines), so the cards — and the chart below — don't change
+            // height as you swipe between periods that do and don't have one.
+            if delta != nil || reserveDeltaSpace {
+                Text(delta?.text ?? " ")
                     .font(.system(size: 12.5, weight: .bold, design: .rounded))
-                    .foregroundStyle(delta.isGain ? AppTheme.volt : AppTheme.textSecondary)
+                    .foregroundStyle(delta?.isGain == true ? AppTheme.volt : AppTheme.textSecondary)
+                    .lineLimit(2, reservesSpace: true)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -139,7 +206,7 @@ struct HistoryView: View {
 
     // MARK: Chart
 
-    private func chartCard(_ summary: HistorySummary) -> some View {
+    private func chartCard(_ summary: HistorySummary, back: Int, furthestBack: Int) -> some View {
         let selection = min(selectedBucket ?? summary.defaultSelection, summary.buckets.count - 1)
         let bucket = summary.buckets[selection]
 
@@ -161,6 +228,16 @@ struct HistoryView: View {
             HistoryBarChart(buckets: summary.buckets, selection: selection) { selectedBucket = $0 }
         }
         .themedCard()
+        // Swipe right for earlier periods, left to come back toward today.
+        // Simultaneous so the page still scrolls vertically and bars still tap.
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 24)
+                .onEnded { value in
+                    let dx = value.translation.width
+                    guard abs(dx) > 50, abs(dx) > abs(value.translation.height) * 1.5 else { return }
+                    step(dx > 0 ? 1 : -1, from: back, furthestBack: furthestBack)
+                }
+        )
     }
 
     // MARK: Recent

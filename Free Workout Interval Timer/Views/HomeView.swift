@@ -92,6 +92,9 @@ struct HomeView: View {
             }
         }
         .onOpenURL { url in
+            #if DEBUG
+            if DebugHistorySeeder.handle(url, in: modelContext) { return }
+            #endif
             // The custom-scheme fallback — the landing page's manual
             // "Open in App" button, for whenever Universal Links haven't
             // intercepted (app not installed yet, or the domain

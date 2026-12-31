@@ -65,20 +65,134 @@ struct HistorySummary: Equatable {
     let comparison: HistoryComparison?
     /// The bucket to highlight until the user taps another one.
     let defaultSelection: Int
+    /// Names the period shown: "This week", "Last month", "Dec 8 – 14", "2024".
+    var periodTitle: String = ""
 }
 
 enum HistoryCalculator {
+    /// - Parameter periodsBack: 0 is the current week / month / year, 1 the one
+    ///   before it, and so on. Ignored for `.all`.
     static func summary(
+        range: HistoryRange,
+        entries: [HistoryEntry],
+        periodsBack: Int = 0,
+        now: Date = .now,
+        calendar: Calendar = .current
+    ) -> HistorySummary {
+        let back = range == .all ? 0 : max(0, periodsBack)
+        let reference = back == 0 ? now : shifted(now, range: range, periods: back, calendar)
+
+        var result: HistorySummary
+        switch range {
+        case .week: result = weekSummary(entries, reference, calendar)
+        case .month: result = monthSummary(entries, reference, calendar)
+        case .year: result = yearSummary(entries, reference, calendar, range: .year, title: "Minutes per month")
+        case .all: result = allSummary(entries, now, calendar)
+        }
+
+        result.periodTitle = periodTitle(range: range, periodsBack: back, reference: reference, now: now, calendar)
+        guard back > 0 else { return result }
+
+        // A past period has no "today": drop the current-bar marker, start on
+        // its busiest bar, and word the comparison relative to that period.
+        let buckets = result.buckets.map {
+            HistoryBucket(id: $0.id, axisLabel: $0.axisLabel, caption: $0.caption, seconds: $0.seconds, isCurrent: false)
+        }
+        let busiest = buckets.max { $0.seconds < $1.seconds }
+        let before = HistoryComparison(
+            periodName: range == .week ? "prior week" : "prior month",
+            countDelta: result.comparison?.countDelta ?? 0,
+            secondsDelta: result.comparison?.secondsDelta ?? 0
+        )
+        return HistorySummary(
+            range: result.range,
+            workoutCount: result.workoutCount,
+            totalSeconds: result.totalSeconds,
+            chartTitle: result.chartTitle,
+            buckets: buckets,
+            comparison: result.comparison == nil ? nil : before,
+            defaultSelection: (busiest?.seconds ?? 0) > 0 ? busiest!.id : result.defaultSelection,
+            periodTitle: result.periodTitle
+        )
+    }
+
+    /// How many periods the user can step back before running out of history:
+    /// the distance from the earliest logged workout to the current period.
+    static func maxPeriodsBack(
         range: HistoryRange,
         entries: [HistoryEntry],
         now: Date = .now,
         calendar: Calendar = .current
-    ) -> HistorySummary {
+    ) -> Int {
+        guard range != .all, let earliest = entries.map(\.date).min() else { return 0 }
+        let distance: Int?
         switch range {
-        case .week: return weekSummary(entries, now, calendar)
-        case .month: return monthSummary(entries, now, calendar)
-        case .year: return yearSummary(entries, now, calendar, range: .year, title: "Minutes per month")
-        case .all: return allSummary(entries, now, calendar)
+        case .week:
+            let days = calendar.dateComponents(
+                [.day], from: weekStart(containing: earliest, calendar), to: weekStart(containing: now, calendar)
+            ).day
+            distance = days.map { Int((Double($0) / 7).rounded()) }
+        case .month:
+            distance = calendar.dateComponents(
+                [.month], from: monthStart(of: earliest, calendar), to: monthStart(of: now, calendar)
+            ).month
+        case .year:
+            distance = calendar.component(.year, from: now) - calendar.component(.year, from: earliest)
+        case .all:
+            distance = 0
+        }
+        return max(0, distance ?? 0)
+    }
+
+    private static func shifted(_ date: Date, range: HistoryRange, periods: Int, _ calendar: Calendar) -> Date {
+        let component: Calendar.Component
+        let value: Int
+        switch range {
+        case .week: (component, value) = (.day, -7 * periods)
+        case .month: (component, value) = (.month, -periods)
+        case .year, .all: (component, value) = (.year, -periods)
+        }
+        return calendar.date(byAdding: component, value: value, to: date) ?? date
+    }
+
+    private static func monthStart(of date: Date, _ calendar: Calendar) -> Date {
+        calendar.dateInterval(of: .month, for: date)?.start ?? date
+    }
+
+    private static func periodTitle(
+        range: HistoryRange,
+        periodsBack: Int,
+        reference: Date,
+        now: Date,
+        _ calendar: Calendar
+    ) -> String {
+        let thisYear = calendar.component(.year, from: now)
+        switch range {
+        case .week:
+            if periodsBack == 0 { return "This week" }
+            if periodsBack == 1 { return "Last week" }
+            let start = weekStart(containing: reference, calendar)
+            let end = calendar.date(byAdding: .day, value: 6, to: start) ?? start
+            let sameMonth = calendar.component(.month, from: start) == calendar.component(.month, from: end)
+            // Format in the calendar's own time zone so a week boundary never
+            // renders as the neighbouring day.
+            func style() -> Date.FormatStyle { Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone) }
+            let startText = start.formatted(style().month(.abbreviated).day())
+            let endText = end.formatted(sameMonth ? style().day() : style().month(.abbreviated).day())
+            let yearText = calendar.component(.year, from: end) == thisYear ? "" : ", \(calendar.component(.year, from: end))"
+            return "\(startText) – \(endText)\(yearText)"
+        case .month:
+            if periodsBack == 0 { return "This month" }
+            if periodsBack == 1 { return "Last month" }
+            let name = calendar.monthSymbols[calendar.component(.month, from: reference) - 1]
+            let year = calendar.component(.year, from: reference)
+            return year == thisYear ? name : "\(name) \(year)"
+        case .year:
+            if periodsBack == 0 { return "This year" }
+            if periodsBack == 1 { return "Last year" }
+            return String(calendar.component(.year, from: reference))
+        case .all:
+            return "All time"
         }
     }
 
