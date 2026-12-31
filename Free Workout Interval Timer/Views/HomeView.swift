@@ -383,7 +383,7 @@ struct HomeView: View {
 
                 HStack(spacing: 0) {
                     ForEach(week.buckets) { day in
-                        WeekDayDot(letter: day.axisLabel, name: day.caption, isDone: day.seconds > 0, isToday: day.isCurrent)
+                        WeekDayDot(letter: day.axisLabel, name: day.caption, isDone: day.completedCount > 0, isToday: day.isCurrent)
                     }
                 }
             }

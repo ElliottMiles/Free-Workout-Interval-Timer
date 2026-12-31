@@ -299,7 +299,7 @@ struct ActiveWorkoutView: View {
                 completionMessage = ActiveWorkoutView.completionMessages.randomElement() ?? completionMessage
                 audio.playCompletion()
                 completedWorkoutCount += 1
-                recordProgress()
+                recordProgress(completed: true)
             }
         }
 
@@ -316,19 +316,23 @@ struct ActiveWorkoutView: View {
 
     /// Saves how long the workout has run, once that's long enough to count.
     /// Called every few seconds, when the workout finishes, and on exit.
-    private func recordProgress() {
+    /// `completed` is only ever passed as true (when the last segment ends);
+    /// once a session is marked completed, later saves leave it that way.
+    private func recordProgress(completed: Bool = false) {
         let seconds = engine.activeTime
         guard seconds >= WorkoutSession.minimumRecordedDuration else { return }
 
         if let loggedSession {
             loggedSession.activeSeconds = seconds
+            if completed { loggedSession.completed = true }
         } else {
             let name = workoutName.trimmingCharacters(in: .whitespacesAndNewlines)
             let session = WorkoutSession(
                 workoutName: name.isEmpty ? "Workout" : name,
                 planID: planID,
                 startedAt: startedAt,
-                activeSeconds: seconds
+                activeSeconds: seconds,
+                completed: completed
             )
             modelContext.insert(session)
             loggedSession = session

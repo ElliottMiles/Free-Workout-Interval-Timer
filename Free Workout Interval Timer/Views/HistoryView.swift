@@ -414,18 +414,18 @@ struct WorkoutSessionRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "checkmark")
+            Image(systemName: session.completed ? "checkmark" : "minus")
                 .font(.system(size: 15, weight: .black))
-                .foregroundStyle(AppTheme.volt)
+                .foregroundStyle(session.completed ? AppTheme.volt : AppTheme.textSecondary)
                 .frame(width: 38, height: 38)
-                .background(AppTheme.volt.opacity(0.14), in: Circle())
+                .background((session.completed ? AppTheme.volt : Color.white).opacity(session.completed ? 0.14 : 0.08), in: Circle())
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(session.workoutName)
                     .font(.system(size: 16, weight: .bold, design: .rounded))
                     .foregroundStyle(AppTheme.textPrimary)
                     .lineLimit(1)
-                Text("\(HistoryFormat.dayLabel(for: session.startedAt)) · \(session.startedAt.formatted(date: .omitted, time: .shortened))")
+                Text("\(HistoryFormat.dayLabel(for: session.startedAt)) · \(session.startedAt.formatted(date: .omitted, time: .shortened))\(session.completed ? "" : " · Ended early")")
                     .font(.system(.footnote, design: .rounded))
                     .foregroundStyle(AppTheme.textSecondary)
             }

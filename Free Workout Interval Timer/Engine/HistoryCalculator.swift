@@ -14,6 +14,8 @@ import Foundation
 struct HistoryEntry: Equatable {
     let date: Date
     let seconds: TimeInterval
+    /// Played through to the end, not just started and closed.
+    var completed: Bool = true
 }
 
 enum HistoryRange: String, CaseIterable, Identifiable {
@@ -44,6 +46,9 @@ struct HistoryBucket: Identifiable, Equatable {
     let seconds: TimeInterval
     /// Whether this is the bucket that contains today.
     let isCurrent: Bool
+    /// How many workouts in this bucket were played through to the end.
+    /// Only filled in for Week buckets (it drives the Home checkmarks).
+    var completedCount: Int = 0
 }
 
 /// How this period compares with the one before it.
@@ -96,7 +101,10 @@ enum HistoryCalculator {
         // A past period has no "today": drop the current-bar marker, start on
         // its busiest bar, and word the comparison relative to that period.
         let buckets = result.buckets.map {
-            HistoryBucket(id: $0.id, axisLabel: $0.axisLabel, caption: $0.caption, seconds: $0.seconds, isCurrent: false)
+            HistoryBucket(
+                id: $0.id, axisLabel: $0.axisLabel, caption: $0.caption, seconds: $0.seconds,
+                isCurrent: false, completedCount: $0.completedCount
+            )
         }
         let busiest = buckets.max { $0.seconds < $1.seconds }
         let before = HistoryComparison(
@@ -204,9 +212,12 @@ enum HistoryCalculator {
         let inWeek = entries.filter { $0.date >= start && $0.date < end }
 
         var seconds = [TimeInterval](repeating: 0, count: 7)
+        var completed = [Int](repeating: 0, count: 7)
         for entry in inWeek {
             let day = calendar.dateComponents([.day], from: start, to: calendar.startOfDay(for: entry.date)).day ?? 0
-            seconds[min(max(day, 0), 6)] += entry.seconds
+            let index = min(max(day, 0), 6)
+            seconds[index] += entry.seconds
+            if entry.completed { completed[index] += 1 }
         }
 
         let letters = calendar.veryShortWeekdaySymbols
@@ -219,7 +230,8 @@ enum HistoryCalculator {
                 axisLabel: letters[symbolIndex],
                 caption: names[symbolIndex],
                 seconds: seconds[offset],
-                isCurrent: calendar.isDate(day, inSameDayAs: now)
+                isCurrent: calendar.isDate(day, inSameDayAs: now),
+                completedCount: completed[offset]
             )
         }
 

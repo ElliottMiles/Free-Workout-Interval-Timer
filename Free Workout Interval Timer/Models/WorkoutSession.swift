@@ -24,17 +24,23 @@ final class WorkoutSession {
     /// Time actually spent working out: pauses don't count, and skipping
     /// ahead doesn't add the skipped time.
     var activeSeconds: TimeInterval = 0
+    /// Whether the workout was played through to its end (as opposed to
+    /// being closed partway). Only these earn a checkmark on the Home week
+    /// card. The stored default is `true` so any session logged before this
+    /// existed keeps its checkmark — new sessions start out `false`.
+    var completed: Bool = true
 
-    init(workoutName: String, planID: UUID?, startedAt: Date, activeSeconds: TimeInterval) {
+    init(workoutName: String, planID: UUID?, startedAt: Date, activeSeconds: TimeInterval, completed: Bool = false) {
         self.workoutName = workoutName
         self.planID = planID
         self.startedAt = startedAt
         self.activeSeconds = activeSeconds
+        self.completed = completed
     }
 }
 
 extension WorkoutSession {
     var historyEntry: HistoryEntry {
-        HistoryEntry(date: startedAt, seconds: activeSeconds)
+        HistoryEntry(date: startedAt, seconds: activeSeconds, completed: completed)
     }
 }

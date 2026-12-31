@@ -52,7 +52,9 @@ enum DebugHistorySeeder {
                 workoutName: names[daysAgo % names.count],
                 planID: nil,
                 startedAt: start,
-                activeSeconds: TimeInterval(minutes * 60)
+                activeSeconds: TimeInterval(minutes * 60),
+                // Every fourth one "ended early", to exercise the checkmarks.
+                completed: daysAgo % 4 != 1
             ))
         }
         try? context.save()
